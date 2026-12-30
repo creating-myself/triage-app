@@ -1,5 +1,5 @@
 /* アプリ本体だけを端末に保存し、圏外でも起動できるようにする。記録データはここでは扱わない。 */
-const CACHE = 'triage-v4';
+const CACHE = 'triage-v8';
 const FILES = ['./', 'index.html', 'style.css', 'config.js', 'triage.js', 'store.js', 'photo.js', 'body.js', 'app.js', 'vendor/qrcode.js', 'vendor/jsQR.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-180.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('triage-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

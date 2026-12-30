@@ -217,9 +217,9 @@
   function parseVitals(text) {
     const t = normNum(text).replace(/(\d)点(\d)/g, '$1.$2'), o = {};
     const g = (re, k) => { const m = t.match(re); if (m) o[k] = Number(m[1]); };
-    g(/呼吸[^\d、。脈血]{0,5}(\d{1,3})/, 'rr');
+    g(/呼吸[^\d、。脈血]{0,6}(\d{1,3})/, 'rr');
     g(/(?:脈拍|心拍|脈)[^\d、。呼血]{0,5}(\d{2,3})/, 'hr');
-    const bp = t.match(/血圧[^\d、。呼脈]{0,6}(\d{2,3})(?:\s*(?:の|\/|スラッシュ|-|\s)\s*(\d{2,3}))?/);
+    const bp = t.match(/血圧[^\d、。呼脈]{0,6}(\d{2,3})(?:\s*(?:の|\/|スラッシュ|-|\s|[、。]?\s*下[がはの]?)\s*(\d{2,3}))?/);
     if (bp) { o.sbp = Number(bp[1]); if (bp[2]) o.dbp = Number(bp[2]); }
     g(/(?:sp\s*o\s*2|サチュレーション|サチ|酸素飽和度|酸素)[^\d、。]{0,4}(\d{2,3})/i, 'spo2');
     g(/(?:JCS|ジェーシーエス)[^\d、。]{0,3}(\d{1,3})/i, 'jcs');
@@ -240,15 +240,19 @@
     if (rest) o.note = rest;
     return o;
   }
+  // ひらがな・カタカナ・全角半角・空白の違いを無視して比べる
+  const plain = t => normNum(t).toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/[\s、。,.・]/g, '');
   function matchOption(text, options) {
-    const t = normNum(text).toLowerCase().replace(/\s/g, '');
+    const t = plain(text);
     const hit = options.map(o => {
-      const keys = [o.label].concat(o.say || []).map(k => String(k).normalize('NFKC').toLowerCase().replace(/\s/g, ''));
+      const keys = [o.label].concat(o.say || []).map(plain);
       return { o, n: Math.max(0, ...keys.filter(k => k && t.includes(k)).map(k => k.length)) };
     }).filter(x => x.n).sort((a, b) => b.n - a.n);
     if (!hit.length || (hit[1] && hit[1].n === hit[0].n)) return null; // あいまいなら選ばない
     return hit[0].o;
   }
+  // 音声認識の候補を上から順に試す
+  function firstOf(alts, f) { for (const a of alts) { const v = f(a); if (v !== null && v !== undefined) return v; } return null; }
 
   /* ---- 搬送調整の集計 ---- */
   const CAP_KEY = { '1': 'r', '2': 'y', '3': 'g' };
@@ -282,7 +286,7 @@
   const api = {
     CRITERIA, CATS, CAT_KEYS, JCS, PAT_ANATOMY, PAT_MECHANISM, PAT_VULNERABLE, CAP_KEY,
     num, capNum, evalStart, evalPat, patFindings, vitalsText, roundsOf, byEntry, catOf, validCat, splitTags, bandState, needsBand, trend, elapsed,
-    normNum, parseNumber, parseVitals, parseSpoken, matchOption, living, hospitalLoad, remaining, vehicleLoad
+    normNum, parseNumber, parseVitals, parseSpoken, matchOption, firstOf, living, hospitalLoad, remaining, vehicleLoad
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Triage = api;
