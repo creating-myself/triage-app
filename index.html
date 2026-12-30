@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#16242f">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https: http:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>トリアージ（試験用）</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="トリアージ">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="drill">訓練・試験用　実在する人の情報は入力しないでください</div>
+<header id="bar" hidden></header>
+<main id="main"></main>
+<nav id="nav" hidden aria-label="画面切替"></nav>
+<div id="sheetwrap" hidden><div id="scrim" data-a="closeSheet"></div><section id="sheet" role="dialog" aria-modal="true" tabindex="-1"></section></div>
+<dialog id="ask"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="print"></div>
+<noscript>このアプリには JavaScript が必要です。</noscript>
+<script src="config.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="vendor/jsQR.js"></script>
+<script src="triage.js"></script>
+<script src="store.js"></script>
+<script src="photo.js"></script>
+<script src="body.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "rules": {
+    "rooms": {
+      "$room": { ".read": "$room.length >= 12", ".write": "$room.length >= 12" }
+    },
+    "photos": {
+      "$room": {
+        ".read": "$room.length >= 12", ".write": "$room.length >= 12",
+        "$photo": { ".validate": "newData.isString() && newData.val().length < 2000000" }
+      }
+    }
+  }
+}
