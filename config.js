@@ -4,5 +4,5 @@ window.APP_CONFIG = {
   orgName: '訓練用',
   // 同期先（Firebase Realtime Database のURL）。空のままなら1台の端末内だけで動きます。
   // 例: 'https://xxxxx-default-rtdb.asia-southeast1.firebasedatabase.app'
-  dbUrl: ''
+  dbUrl: 'https://triage-app-e65de-default-rtdb.asia-southeast1.firebasedatabase.app/'
 };
