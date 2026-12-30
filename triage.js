@@ -283,7 +283,26 @@
     return load;
   }
 
+  /* 救急隊1隊に乗せられる組み合わせ（地域で違うため変更できる）
+   * r:赤の上限 y:黄の上限 g:全体の上限（緑だけのとき） mix:赤とほかの人の同乗を認めるか */
+  const AMB = { r: 1, y: 1, g: 4, mix: false };
+  const ambRule = x => ({ r: x && x.r !== undefined ? capNum(x.r) : AMB.r, y: x && x.y !== undefined ? capNum(x.y) : AMB.y, g: x && x.g !== undefined ? capNum(x.g) : AMB.g, mix: !!(x && x.mix) });
+  function ambCheck(n, rule) { // n = {'0':人数,...}。乗せられるなら null、だめなら理由
+    const c = k => (n && n[k]) || 0, total = c('0') + c('1') + c('2') + c('3');
+    if (c('1') > rule.r) return `赤は${rule.r}名までです`;
+    if (c('1') && !rule.mix && total > c('1')) return '赤はほかの負傷者と一緒に乗せられません';
+    if (c('2') > rule.y) return `黄は${rule.y}名までです`;
+    if (total > rule.g) return `合わせて${rule.g}名までです`;
+    return null;
+  }
+  function vehicleMix(data) { // 部隊ごとの、いま割り当てている人（到着済みを除く）
+    const m = {};
+    living(data).forEach(p => { const t = p.tr || {}; if (!t.vehicleId || t.status === 'arrived') return; const v = m[t.vehicleId] = m[t.vehicleId] || { n: { '0': 0, '1': 0, '2': 0, '3': 0 }, total: 0, moving: false, hosp: [] }; v.n[p.cat]++; v.total++; if (t.status === 'moving') v.moving = true; if (t.hospitalId && !v.hosp.includes(t.hospitalId)) v.hosp.push(t.hospitalId); });
+    return m;
+  }
+
   const api = {
+    AMB, ambRule, ambCheck, vehicleMix,
     CRITERIA, CATS, CAT_KEYS, JCS, PAT_ANATOMY, PAT_MECHANISM, PAT_VULNERABLE, CAP_KEY,
     num, capNum, evalStart, evalPat, patFindings, vitalsText, roundsOf, byEntry, catOf, validCat, splitTags, bandState, needsBand, trend, elapsed,
     normNum, parseNumber, parseVitals, parseSpoken, matchOption, firstOf, living, hospitalLoad, remaining, vehicleLoad

@@ -11,18 +11,18 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
   };
-  const ROLES = { field: '現場隊員', hq: '指揮本部', dispatch: '司令課' };
+  const ROLES = { field: '現場隊員', hq: '指揮本部', dispatch: '司令課', hosp: '医療機関' };
   const ST = { wait: '待機', moving: '搬送中', arrived: '病院到着' };
   const HST = { open: '受入可', check: '確認中', closed: '受入不可' };
   // 現場に来る部隊。cap=搬送できる人数、doc=医師数の初期値
-  const UNITS = { 救急隊: { cap: 1 }, ヘリ: { cap: 1 }, 大型バス: { cap: 40 }, DMAT: { cap: 0, doc: 1 }, YMAT: { cap: 0, doc: 1 }, ドクターカー: { cap: 1, doc: 1 }, その他: { cap: 1 } };
+  const UNITS = { 救急隊: { cap: 4 }, ヘリ: { cap: 1 }, 大型バス: { cap: 40 }, DMAT: { cap: 0, doc: 1 }, YMAT: { cap: 0, doc: 1 }, ドクターカー: { cap: 1, doc: 1 }, その他: { cap: 1 } };
   const UST = { req: '要請中', here: '現場到着', away: '病院へ搬送済', left: '活動終了' };
   const PLACES = ['現場', '傷病者集積場所', '現場救護所', '救護所'];
 
   /* ---------- 状態 ---------- */
   let me = null, drafts = {}, known = null, sh = null; // sh: 開いているシート
   const ui = { tab: 'tag', pid: null, face: 'front', side: 'f', cat: '', wait: false, q: '', table: null, sel: new Set(), torn: null };
-  const can = { triage: () => me.role === 'field', hospital: () => me.role === 'dispatch', transport: () => me.role !== 'field' };
+  const can = { triage: () => me.role === 'field', hospital: () => me.role === 'hq' || me.role === 'dispatch', transport: () => me.role === 'hq' || me.role === 'dispatch' };
   const saveMe = () => { try { sessionStorage.setItem('tri:me', JSON.stringify(me)); } catch (e) { /* noop */ } ls.set('tri:me', me); };
   const saveDrafts = () => { if (!ls.set('tri:drafts:' + me.room, drafts)) toast('端末に下書きを保存できません。空き容量を確認してください'); };
   const reg = id => (S.data.patients || {})[id];
@@ -262,15 +262,15 @@
     const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', tok = [...crypto.getRandomValues(new Uint8Array(4))].map(x => A[x % 31]).join('');
     const one = i => {
       const no = String(start + i).padStart(3, '0');
-      return `<div class="card1"><span class="ho"></span><span class="tr1">訓練用</span><div class="un"><small>部隊名</small><b>${esc(unit)}</b></div><div class="mid"><span class="qq">${qrSvg(`TRIAGE:${tok}-${no}:${unit}`)}</span><div class="nn"><small>No.</small><b>${start + i}</b><em>${esc(unit)}-${no}</em></div></div><div class="st1">${T.CAT_KEYS.map(k => `<i class="c${k}">${T.CATS[k].sym}</i>`).join('')}</div></div>`;
+      return `<div class="card1"><span class="ho"></span><span class="tr1">訓練用</span><div class="mid"><span class="qq">${qrSvg(`TRIAGE:${tok}-${no}:${unit}`)}</span><div class="nn"><span class="${[...unit].length > 5 ? 'lg' : ''}">${esc(unit)}</span><b>${start + i}</b><em>${esc(unit)}-${no}</em></div></div><div class="st1">${T.CAT_KEYS.map(k => `<i class="c${k}">${T.CATS[k].sym}</i>`).join('')}</div></div>`;
     };
-    let html = ''; for (let i = 0; i < n; i += 10) html += `<div class="page">${Array.from({ length: Math.min(10, n - i) }, (_, k) => one(i + k)).join('')}</div>`;
+    let html = ''; for (let i = 0; i < n; i += 6) html += `<div class="page">${Array.from({ length: Math.min(6, n - i) }, (_, k) => one(i + k)).join('')}</div>`;
     $('#print').innerHTML = html; const m = ls.get('tri:printed', {}); m[unit] = start + n; ls.set('tri:printed', m); window.print();
   }
   // 前回印刷した続きの番号（この端末で印刷した分）
   const nextPrint = u => { const n = (ls.get('tri:printed', {}))[u] || 1; return n > 999 ? 1 : n; };
   function bandsSheet() {
-    formSheet('QRカードを印刷', [{ k: 'kind', l: '隊の種別', t: 'opts', o: typeOpts }, { k: 'base', l: '隊の名前', ph: '例 横浜' }, { k: 'start', l: '始めの番号', t: 'step' }, { k: 'n', l: '枚数', t: 'step' }], Object.assign(splitUnit(me.unit), { start: nextPrint(me.unit), n: 10 }), v => {
+    formSheet('QRカードを印刷', [{ k: 'kind', l: '隊の種別', t: 'opts', o: typeOpts }, { k: 'base', l: '隊の名前', ph: '例 横浜' }, { k: 'start', l: '始めの番号', t: 'step' }, { k: 'n', l: '枚数', t: 'step' }], Object.assign(splitUnit(me.unit), { start: nextPrint(me.unit), n: 12 }), v => {
       const n = T.capNum(v.n), a = T.capNum(v.start), u = makeUnit(v.base, v.kind).unit; if (!u) return '隊の名前を入力してください。'; if (n < 1 || n > 200) return '1〜200枚で指定してください。'; if (a < 1 || a + n - 1 > 999) return '番号は1〜999にしてください。';
       closeSheet(); printCards(u, a, n);
     }, null, true);
@@ -283,9 +283,12 @@
       body() {
         if (o.options) return `<div class="opts">${o.options.map((x, i) => `<button class="opt ${String(x.v) === String(o.value) ? 'sel' : ''}" data-a="optPick" data-i="${i}">${esc(x.label)}</button>`).join('')}</div>${micBtn()}${o.value ? '<button class="link" data-a="optClear">選択を消す</button>' : ''}`;
         const dt = o.type === 'datetime';
+        if (o.pad) return `<div class="agein"><input id="inp" type="text" inputmode="none" value="${esc(o.value)}" placeholder="${esc(o.ph)}" aria-label="${esc(o.title)}" autocomplete="off"><span>歳</span></div><div class="pad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '消す', '0'].map(k => `<button data-a="key" data-v="${k}">${k}</button>`).join('')}<button class="go" data-a="saveInp">決定</button></div>${micBtn()}<p class="lab">正確に分からないとき</p><div class="chips">${o.quick.map(q => `<button class="chip" data-a="quick" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>`;
         return `${o.quick ? `<div class="chips">${o.quick.map(q => `<button class="chip" data-a="quick" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : ''}<input id="inp" type="${dt ? 'datetime-local' : 'text'}" ${o.mode ? `inputmode="${o.mode}"` : ''} value="${esc(o.value)}" placeholder="${esc(o.ph)}" aria-label="${esc(o.title)}" autocomplete="off" ${o.quick ? '' : 'autofocus'}>${dt ? '' : micBtn()}`;
       },
-      foot: o.options ? null : () => btn('saveInp', '保存', 'pri big'),
+      key(k) { const i = $('#inp'), v = /^\d*$/.test(i.value) && !this.fresh ? i.value : ''; this.fresh = false; i.value = k === '消す' ? '' : (v + k).replace(/^0+(?=\d)/, '').slice(0, 3); },
+      fresh: !!o.pad, // 最初の1打で前の値を置き換える
+      foot: o.options || o.pad ? null : () => btn('saveInp', '保存', 'pri big'),
       pick(v) { closeSheet(); o.onSave(v); },
       optPick(i) { this.pick(o.options[i].v); },
       save() { this.pick($('#inp').value.trim()); },
@@ -320,7 +323,7 @@
   const FIELD = {
     unit: () => ({ title: '部隊名' }), no: () => ({ title: 'No.', mode: 'numeric' }),
     name: () => ({ title: '氏名', quick: ['不詳'] }),
-    age: () => ({ title: '年齢', mode: 'numeric', quick: ['乳児', '10代', '20代', '30代', '40代', '50代', '60代', '70代', '80代', '90代', '不明'], ph: '例 44' }),
+    age: () => ({ title: '年齢', mode: 'numeric', pad: true, quick: ['乳児', '幼児', '小学生', '10代', '20代', '30代', '40代', '50代', '60代', '70代', '80代', '90代', '不明'], ph: '例 8' }),
     sex: () => ({ title: '性別', options: [{ v: 'M', label: '男（M）', say: ['男', '男性'] }, { v: 'F', label: '女（F）', say: ['女', '女性'] }] }),
     addr: () => ({ title: '住所', quick: ['不詳'] }), tel: () => ({ title: '電話', mode: 'tel' }),
     at: () => ({ title: 'トリアージ実施月日・時刻', type: 'datetime' }),
@@ -637,11 +640,11 @@
       : ed ? `<div class="dock">${missBar(p, miss)}${btn('scan', '次の負傷者のQRを読む', 'pri big')}</div>` : '';
     const hist = T.byEntry(p).filter(r => r.cat).reverse();
     return `<div class="detail"><button class="link" data-a="back">← 戻る</button>${p.voided ? '<p class="warn">誤登録として取り消されたタッグです。集計には入りません。</p>' : ''}${review(p) ? `<p class="warn">${esc(review(p))}</p>` : ''}${acts}
-      <div class="cols"><div>${p.draft ? '' : `<p class="since">${hm(lastR(p).at)} 判定（${ago(p) || '―'}）　${trendT(p, 6)}　${hist.length}回</p>`}${bandGuide(p)}<div class="seg">${[['front', '表面（タッグ）'], ['back', `裏面（人体図・写真）${nb ? ' ' + nb : ''}`]].map(([k, l]) => `<button class="${ui.face === k ? 'sel' : ''}" aria-pressed="${ui.face === k}" data-a="face" data-v="${k}">${l}</button>`).join('')}</div>
+      <div class="cols"><div>${p.draft ? '' : `<p class="since">${hm(lastR(p).at)} 判定（${ago(p) || '―'}）　${trendT(p, 6)}　${hist.length}回 <button class="chip pdf" data-a="pdf" ${D}>PDFで出力</button></p>`}${bandGuide(p)}<div class="seg">${[['front', '表面（タッグ）'], ['back', `裏面（人体図・写真）${nb ? ' ' + nb : ''}`]].map(([k, l]) => `<button class="${ui.face === k ? 'sel' : ''}" aria-pressed="${ui.face === k}" data-a="face" data-v="${k}">${l}</button>`).join('')}</div>
       ${ui.face === 'back' ? backHTML(p, ed) : tagHTML(p, tags.length - 1, ed) + (tags.length > 1 ? `<details class="old"><summary>先に装着したタッグ（${tags.length - 1}枚）</summary>${tags.slice(0, -1).map((_, i) => tagHTML(p, i, false)).reverse().join('')}</details>` : '')}</div>
       ${p.draft ? '' : `<aside><section class="card"><h3>搬送</h3><dl class="kv"><dt>順位</dt><dd>${esc(t.order || '未定')}</dd><dt>搬送先</dt><dd>${esc(hName(p) || '未定')}</dd><dt>搬送部隊</dt><dd>${esc(vName(p) || '未定')}</dd><dt>状況</dt><dd>${ST[t.status] || ST.wait}</dd>${[['toldAt', '伝達'], ['departAt', '搬送開始'], ['arriveAt', '病院到着']].filter(([k]) => t[k]).map(([k, l]) => `<dt>${l}</dt><dd>${hm(t[k])}</dd>`).join('')}</dl>${can.transport() && !p.voided ? btn('assign', '搬送を決める', 'pri', D) : ''}</section>
       <section class="card"><h3>判定の経過（${hist.length}回）</h3><p class="tl2"><b>${trendT(p, 9)}</b>　最終判定から${ago(p) || '―'}</p><ol class="hist">${hist.map(r => `<li>${catChip(r.cat)}<div><b>${hm(r.at)}　${esc(r.method)}${r.method === '直接' ? '選択' : '法'}</b><br>${esc([].concat(r.findings || []).join('、'))}<br><span class="mut">${esc([r.org, r.by, r.qual, r.place].filter(Boolean).join('・'))}</span></div></li>`).join('')}</ol>${list(p.attach).length ? `<h3>カードの付け替え</h3><ul class="inj">${list(p.attach).sort((x, y) => y.seq - x.seq).map(x => `<li>${esc(x.from)} → ${esc(x.to)}<small>${esc([x.org, hm(x.at)].filter(Boolean).join('　'))}</small></li>`).join('')}</ul>` : ''}</section>
-      <button class="link dng" data-a="void" ${D}>${p.voided ? '取り消しを戻す' : '誤登録として取り消す'}</button></aside>`}
+      ${me.role === 'hosp' ? '' : `<button class="link dng" data-a="void" ${D}>${p.voided ? '取り消しを戻す' : '誤登録として取り消す'}</button>`}</aside>`}
       </div>${p.draft ? `<button class="link dng" data-a="dropDraft" ${D}>この下書きを捨てる</button>` : ''}${dock}</div>`;
   }
 
@@ -670,9 +673,13 @@
     const ps = T.living(S.data), n = f => ps.filter(f).length;
     return `<div class="tiles"><button class="tile all ${ui.cat === '' ? 'sel' : ''}" data-a="fcat" data-c=""><small>負傷者</small><b>${ps.length}</b><small>未搬送 ${n(isWait)}</small></button>${['1', '2', '3', '0'].map(c => `<button class="tile c${c} ${ui.cat === c ? 'sel' : ''}" aria-pressed="${ui.cat === c}" data-a="fcat" data-c="${c}"><small>${T.CATS[c].sym} ${T.CATS[c].color}</small><b>${n(p => p.cat === c)}</b><small>未搬送 ${n(p => p.cat === c && isWait(p))}</small></button>`).join('')}</div>`;
   }
+  function shown() {
+    const q = ui.q.trim().toLowerCase();
+    return T.living(S.data).filter(p => (!ui.cat || p.cat === ui.cat) && (!ui.wait || isWait(p)) && (!ui.pend || bandNote(p)) && (!q || [tagNo(p), ...T.bandState(p).bands.map(b => b.code), p.unit, p.name, p.addr, lastNote(p), p.rescuePlace, hName(p)].join(' ').toLowerCase().includes(q))).sort(byPrio);
+  }
   function plist() {
-    const all = T.living(S.data), dup = {}, q = ui.q.trim().toLowerCase(); all.forEach(p => { const k = tagNo(p); dup[k] = (dup[k] || 0) + 1; });
-    const ps = all.filter(p => (!ui.cat || p.cat === ui.cat) && (!ui.wait || isWait(p)) && (!ui.pend || bandNote(p)) && (!q || [tagNo(p), ...T.bandState(p).bands.map(b => b.code), p.unit, p.name, p.addr, lastNote(p), p.rescuePlace, hName(p)].join(' ').toLowerCase().includes(q))).sort(byPrio);
+    const all = T.living(S.data), dup = {}; all.forEach(p => { const k = tagNo(p); dup[k] = (dup[k] || 0) + 1; });
+    const ps = shown();
     if (!ps.length) return `<p class="empty">${all.length ? '条件に合う負傷者はいません。' : 'まだ負傷者は登録されていません。1次トリアージが完了すると、ここに表示されます。'}</p>`;
     const mark = p => (oldBands(p).length ? ` <small class="was-no">旧 ${esc(oldBands(p).join('、'))}</small>` : '') + (dup[tagNo(p)] > 1 ? ` <em class="dup">番号重複</em>` : '') + flags(p);
     const go = p => { const t = p.tr || {}; return `${ST[t.status] || ST.wait}${hName(p) ? '　→ ' + hName(p) : ''}`; };
@@ -686,13 +693,13 @@
     }).join('')}</tbody></table></div>`;
   }
   const viewPatients = () => `<h1>負傷者一覧表</h1><div id="tiles">${tiles()}</div>
-      <div class="tools"><input id="q" type="search" placeholder="番号・氏名・症状で探す" value="${esc(ui.q)}" aria-label="負傷者を探す"><button class="chip" data-a="scan">QRで探す</button><button class="chip ${ui.wait ? 'sel' : ''}" aria-pressed="${ui.wait}" data-a="fwait">未搬送のみ</button>${T.living(S.data).some(bandNote) || ui.pend ? `<button class="chip ${ui.pend ? 'sel' : ''}" aria-pressed="${!!ui.pend}" data-a="fpend">カード未装着・要確認</button>` : ''}<button class="chip" data-a="ttoggle">${isTable() ? 'カードで表示' : '表で表示'}</button>${isTable() ? `<button class="chip ${ui.full ? 'sel' : ''}" aria-pressed="${!!ui.full}" data-a="full">全項目を表示</button>` : ''}<button class="chip" data-a="csv">CSV</button></div><div id="plist">${plist()}</div>`;
+      <div class="tools"><input id="q" type="search" placeholder="番号・氏名・症状で探す" value="${esc(ui.q)}" aria-label="負傷者を探す"><button class="chip" data-a="scan">QRで探す</button><button class="chip ${ui.wait ? 'sel' : ''}" aria-pressed="${ui.wait}" data-a="fwait">未搬送のみ</button>${T.living(S.data).some(bandNote) || ui.pend ? `<button class="chip ${ui.pend ? 'sel' : ''}" aria-pressed="${!!ui.pend}" data-a="fpend">カード未装着・要確認</button>` : ''}<button class="chip" data-a="ttoggle">${isTable() ? 'カードで表示' : '表で表示'}</button>${isTable() ? `<button class="chip ${ui.full ? 'sel' : ''}" aria-pressed="${!!ui.full}" data-a="full">全項目を表示</button>` : ''}<button class="chip" data-a="csv">CSV</button><button class="chip" data-a="pdfList">PDF</button></div><div id="plist">${plist()}</div>`;
   function viewHospitals() {
     const hs = list(S.data.hospitals).sort((a, b) => (Number(a.eta) || 999) - (Number(b.eta) || 999)), load = T.hospitalLoad(S.data), ed = can.hospital(), KS = ['1', '2', '3'];
     const cap = (h, c) => T.capNum(h[T.CAP_KEY[c]]), use = (h, c) => (load[h.id] || {})[c] || 0, rem = (h, c) => T.remaining(h, load[h.id], c);
     const tot = (c, f) => hs.reduce((s, h) => s + (h.status === 'closed' ? 0 : f(h, c)), 0);
     const th = l => `<th scope="col" rowspan="2">${l}</th>`;
-    return `<h1>医療機関情報一覧表</h1>${ed ? btn('hosp', '＋ 病院を追加', 'pri') : '<p class="mut">病院情報は司令課が入力します。</p>'}
+    return `<h1>医療機関情報一覧表</h1>${ed ? btn('hosp', '＋ 病院を追加', 'pri') : '<p class="mut">病院情報は指揮本部・司令課が入力します。</p>'}
       ${hs.length ? `<div class="h2r"><p class="mut">数字は受け入れの<b>空き</b>（受入可 − 割当）です。</p><button class="chip ${ui.full ? 'sel' : ''}" aria-pressed="${!!ui.full}" data-a="full">全項目を表示</button></div>` : ''}
       ${hs.length && !ui.full ? `<div class="twrap"><table class="grid hs"><thead><tr><th scope="col">病院名</th>${KS.map(c => `<th scope="col" class="hc c${c}">${T.CATS[c].color}</th>`).join('')}<th scope="col">所要</th><th></th></tr></thead><tbody>${hs.map(h => `<tr class="${h.status === 'closed' ? 'off' : ''}" data-a="${ed ? 'hosp' : 'hinfo'}" ${did(h.id)}><th scope="row">${esc(h.name)}${h.status === 'open' ? '' : `<br><span class="st ${esc(h.status)}">${HST[h.status] || HST.check}</span>`}</th>${KS.map(c => `<td class="rem ${rem(h, c) < 0 ? 'over' : ''}">${rem(h, c)}</td>`).join('')}<td>${h.eta ? esc(h.eta) + '分' : ''}</td><td><button class="chip dt">${ed ? '詳細・変更' : '詳細'}</button></td></tr>`).join('')}</tbody><tfoot><tr><th scope="row">合計</th>${KS.map(c => `<td class="rem">${tot(c, (h, k) => Math.max(0, rem(h, k)))}</td>`).join('')}<td colspan="2"></td></tr></tfoot></table></div>` : ''}
       ${hs.length && ui.full ? `<div class="twrap" data-keep="ht"><table class="grid hos"><thead><tr>${th('病院名')}${th('受入')}${KS.map(c => `<th scope="colgroup" colspan="3" class="hc c${c}">${T.CATS[c].sym} ${T.CATS[c].color}</th>`).join('')}${['所要', 'ヘリ', '派遣可能医師', '電話', '備考', '更新'].map(th).join('')}</tr>
@@ -701,6 +708,7 @@
       </tbody><tfoot><tr><th scope="row" colspan="2">合計（受入不可を除く）</th>${KS.map(c => `<td class="n">${tot(c, cap)}</td><td class="n">${tot(c, use)}</td><td class="n rem">${tot(c, (h, k) => Math.max(0, rem(h, k)))}</td>`).join('')}<td colspan="6"></td></tr></tfoot></table></div><p class="hint">「割当」は搬送先に決めた人数です。区分が変わると自動で数え直します。</p>` : ''}${hs.length ? '' : '<p class="empty">病院はまだ登録されていません。</p>'}`;
   }
   /* 搬送調整：①部隊の登録 → ②決める → ③伝達・出発 → ④搬送中・到着 */
+  const by = x => x && !Object.values(ROLES).includes(x) ? ` <span class="mut">${esc(x)}が入力</span>` : '';
   const elapsedMin = t => T.elapsed(t, Date.now());
   const pline = (p, extra = '') => `<div class="pl">${catChip(p.cat)}<b>${esc(tagNo(p))}</b><span>${whoT(p)}</span>${flags(p)}${extra}<button class="chip dt" data-a="open" ${did(p.id)}>詳細</button></div>`;
   const groupOf = ps => { const g = {}; ps.forEach(p => { const k = `${p.tr.vehicleId}/${p.tr.hospitalId}`; (g[k] = g[k] || []).push(p); }); return Object.values(g); };
@@ -714,9 +722,9 @@
     const tabs = `<div class="steps4" role="tablist">${[['unit', '1', '部隊', us.filter(u => (u.state || 'here') === 'here').length], ['plan', '2', '決める', todo.length], ['go', '3', '伝達・出発', groupOf(go).length], ['run', '4', '搬送中', groupOf(mov).length]].map(([k, i, l, c]) => `<button role="tab" aria-selected="${step === k}" data-a="step" data-v="${k}"><small>${i}</small>${l}<b>${c}</b></button>`).join('')}</div>`;
     let body = '';
     if (step === 'unit') {
-      const card = u => { const x = ps.filter(p => (p.tr || {}).vehicleId === u.id && st(p) !== 'arrived'), s = u.state || 'here', run = x.some(p => st(p) === 'moving'); return `<li class="unit"><span class="kd">${esc(u.kind)}</span><b>${esc(u.name)}</b><span class="ust ${s === 'here' && !x.length ? 'free' : ''}">${s !== 'here' ? UST[s] : run ? '搬送中' : x.length ? `${x.length}名を割当` : T.capNum(u.cap) ? '待機中' : '活動中'}</span><small>${esc([s === 'here' && u.arrivedAt ? hm(u.arrivedAt) + '到着' : '', T.capNum(u.doctors) ? `医師${T.capNum(u.doctors)}名` : '', T.capNum(u.cap) > 1 ? `定員${T.capNum(u.cap)}名` : ''].filter(Boolean).join('・'))}</small>${ed ? `<span class="ubtn">${s === 'req' || s === 'away' ? btn('here', s === 'req' ? '現場に到着した' : '現場に戻った', 'sm', did(u.id)) : ''}<button class="chip dt" data-a="veh" ${did(u.id)}>詳細</button></span>` : ''}</li>`; };
+      const card = u => { const x = ps.filter(p => (p.tr || {}).vehicleId === u.id && st(p) !== 'arrived'), s = u.state || 'here', run = x.some(p => st(p) === 'moving'); return `<li class="unit"><span class="kd">${esc(u.kind)}</span><b>${esc(u.name)}</b><span class="ust ${s === 'here' && !x.length ? 'free' : ''}">${s !== 'here' ? UST[s] : run ? '搬送中' : x.length ? `${x.length}名を割当` : T.capNum(u.cap) ? '待機中' : '活動中'}</span><small>${esc([s === 'here' && u.arrivedAt ? hm(u.arrivedAt) + '到着' : '', T.capNum(u.doctors) ? `医師${T.capNum(u.doctors)}名` : '', T.capNum(u.cap) > 1 && u.kind !== '救急隊' ? `定員${T.capNum(u.cap)}名` : ''].filter(Boolean).join('・'))}</small>${ed ? `<span class="ubtn">${s === 'req' || s === 'away' ? btn('here', s === 'req' ? '現場に到着した' : '現場に戻った', 'sm', did(u.id)) : ''}<button class="chip dt" data-a="veh" ${did(u.id)}>詳細</button></span>` : ''}</li>`; };
       const by = f => us.filter(f).sort((a, b) => Object.keys(UNITS).indexOf(a.kind) - Object.keys(UNITS).indexOf(b.kind) || (Number(a.arrivedAt) || 0) - (Number(b.arrivedAt) || 0)), here = by(u => ['here', 'req', 'away'].includes(u.state || 'here')), left = by(u => u.state === 'left');
-      body = `${ed ? `<h2>到着・要請した部隊を登録</h2><div class="kinds">${Object.keys(UNITS).map(k => `<button class="btn" data-a="veh" data-kind="${k}">＋ ${k}</button>`).join('')}</div>` : ''}${here.length ? `<ul class="res">${here.map(card).join('')}</ul>` : '<p class="empty">部隊はまだ登録されていません。</p>'}${left.length ? `<details><summary>活動終了（${left.length}）</summary><ul class="res">${left.map(card).join('')}</ul></details>` : ''}`;
+      body = `${ed ? `<div class="h2r"><h2>到着・要請した部隊を登録</h2><button class="chip" data-a="rule">救急隊の乗車基準</button></div><div class="kinds">${Object.keys(UNITS).map(k => `<button class="btn" data-a="veh" data-kind="${k}">＋ ${k}</button>`).join('')}</div>` : ''}${here.length ? `<ul class="res">${here.map(card).join('')}</ul>` : '<p class="empty">部隊はまだ登録されていません。</p>'}${left.length ? `<details><summary>活動終了（${left.length}）</summary><ul class="res">${left.map(card).join('')}</ul></details>` : ''}`;
     } else if (step === 'plan') {
       body = `<div class="h2r"><h2>搬送先を決める負傷者（${todo.length}名）</h2>${ed && todo.length > 1 ? '<button class="chip" data-a="auto">赤→黄→緑の順に並べる</button>' : ''}</div>
         ${todo.length ? `<ol class="tlist">${todo.map((p, i) => `<li class="trow">${ed ? `<input type="checkbox" data-a="sel" ${did(p.id)} ${ui.sel.has(p.id) ? 'checked' : ''} aria-label="${esc(tagNo(p))}を選ぶ">` : ''}<span class="ord">${i + 1}</span>${pline(p, hosp((p.tr || {}).hospitalId) || veh((p.tr || {}).vehicleId) ? `<em class="flag">${hosp((p.tr || {}).hospitalId) ? '部隊が未定' : '病院が未定'}</em>` : '')}${ed ? `<span class="mv"><button data-a="up" ${did(p.id)} aria-label="${esc(tagNo(p))}の順位を上げる" ${i === 0 ? 'disabled' : ''}>▲</button><button data-a="down" ${did(p.id)} aria-label="${esc(tagNo(p))}の順位を下げる" ${i === todo.length - 1 ? 'disabled' : ''}>▼</button></span>${btn('assign', '決める', 'pri sm', did(p.id))}` : ''}</li>`).join('')}</ol>` : `<p class="empty">${ps.length ? '搬送先が未定の負傷者はいません。' : '負傷者はまだ登録されていません。'}</p>`}
@@ -725,7 +733,7 @@
       const box = (g, kind) => {
         const t = g[0].tr, h = hosp(t.hospitalId) || {}, v = veh(t.vehicleId) || {}, D = `data-ids="${esc(ids(g))}"`, told = g.every(p => p.tr.toldAt), at = t.departAt;
         return `<section class="trip"><h3>${esc(v.name || '部隊未定')}<i>→</i>${esc(h.name || '病院未定')}</h3>${g.map(p => pline(p)).join('')}
-          <p class="when">${kind === 'go' ? (told ? `✓ 伝達済 ${hm(t.toldAt)}` : '<b class="over">まだ伝達していません</b>') : kind === 'run' ? `搬送開始 <b>${hm(at)}</b>（${elapsedMin(at)}）${h.eta && at ? `　到着見込み ${hm(Number(at) + Number(h.eta) * 60000)}` : ''}` : `搬送開始 ${hm(at)}　病院到着 <b>${hm(t.arriveAt)}</b>`}</p>
+          <p class="when">${kind === 'go' ? (told ? `✓ 伝達済 ${hm(t.toldAt)}` : '<b class="over">まだ伝達していません</b>') : kind === 'run' ? `搬送開始 <b>${hm(at)}</b>（${elapsedMin(at)}）${by(t.departBy)}${h.eta && at ? `　到着見込み ${hm(Number(at) + Number(h.eta) * 60000)}` : ''}` : `搬送開始 ${hm(at)}　病院到着 <b>${hm(t.arriveAt)}</b>${by(t.arriveBy)}`}</p>
           ${!ed ? '' : kind === 'go' ? `<div class="tbtn">${btn('tell', told ? '伝達内容を見る' : '救急隊に伝達する', told ? '' : 'pri', D)}${btn('time', '搬送開始の報告を受けた', told ? 'pri' : '', `data-s="moving" ${D}`)}</div>${g.length === 1 ? `<button class="link" data-a="assign" ${did(g[0].id)}>決定を変更する</button>` : `<button class="link" data-a="assignIds" ${D}>${g.length}名の決定を変更する</button>`}`
           : kind === 'run' ? `<div class="tbtn">${btn('time', '病院到着の報告を受けた', 'pri', `data-s="arrived" ${D}`)}</div><button class="link" data-a="time" data-s="moving" data-fix="1" ${D}>搬送開始時刻を直す</button>　<button class="link" data-a="undo" ${D}>搬送開始を取り消す</button>` : ''}</section>`;
       };
@@ -744,7 +752,7 @@
     const g = pick(ids); if (!g.length) return; const t = g[0].tr, h = hosp(t.hospitalId) || {}, v = veh(t.vehicleId) || {}, text = orderText(g);
     openSheet({
       title: `${v.name} への伝達`,
-      body: () => `<div class="order"><p><small>搬送先</small><b>${esc(h.name)}</b>${h.eta ? `約${esc(h.eta)}分` : ''}${h.tel ? `　${esc(h.tel)}` : ''}</p>${g.map(p => `<p><small>傷病者</small>${catChip(p.cat)} <b>${esc(tagNo(p))}</b>　${whoT(p)}<br>場所：${esc(lastR(p).place || '未記入')}<br><span class="mut">${esc(lastNote(p) || '記録なし')}</span></p>`).join('')}</div><button class="link" data-a="copyText">文章をコピー</button>${navigator.share ? '　<button class="link" data-a="shareText">ほかのアプリで送る</button>' : ''}<p class="hint">「伝達した」を押すと、この部隊名で参加しているスマホにも搬送指示が表示されます。</p>`,
+      body: () => `<div class="order"><p><small>搬送先</small><b>${esc(h.name)}</b>${h.eta ? `約${esc(h.eta)}分` : ''}${h.tel ? `　${esc(h.tel)}` : ''}</p>${g.map(p => `<p><small>傷病者</small>${catChip(p.cat)} <b>${esc(tagNo(p))}</b>　${whoT(p)}<br>場所：${esc(lastR(p).place || '未記入')}<br><span class="mut">${esc(lastNote(p) || '記録なし')}</span></p>`).join('')}</div><button class="link" data-a="copyText">文章をコピー</button>${navigator.share ? '　<button class="link" data-a="shareText">ほかのアプリで送る</button>' : ''}<p class="hint">「伝達した」を押すと、この部隊名で参加しているスマホに搬送指示が表示され、搬送開始と病院到着を救急隊が入力できるようになります。</p>`,
       foot: () => btn('saveInp', t.toldAt ? 'もう一度伝達した' : '伝達した', 'pri big'),
       async copy() { try { await navigator.clipboard.writeText(text); vm(); } catch (e) { await ask(text, '閉じる', '戻る'); } function vm() { toast('コピーしました'); } },
       share() { navigator.share({ text }).catch(() => { }); },
@@ -756,7 +764,7 @@
   // 搬送開始・病院到着の時刻を記録する
   function timeSheet(ids, st, fix) {
     const g = pick(ids); if (!g.length) return; const t = g[0].tr, v = veh(t.vehicleId) || {}, h = hosp(t.hospitalId) || {}, go = st === 'moving', now = Date.now();
-    const w = go && !fix ? g.filter(p => bandNote(p)).map(p => `${tagNo(p)} は${bandNote(p)}です。`).concat(g.filter(review).map(p => `${tagNo(p)}：${review(p)}`), g.some(p => !p.tr.toldAt) ? ['伝達の記録がありません。'] : []) : [];
+    const w = go && !fix && me.role !== 'field' ? g.filter(p => bandNote(p)).map(p => `${tagNo(p)} は${bandNote(p)}です。`).concat(g.filter(review).map(p => `${tagNo(p)}：${review(p)}`), g.some(p => !p.tr.toldAt) ? ['伝達の記録がありません。'] : []) : [];
     openSheet({
       title: go ? '搬送開始' : '病院到着',
       body: () => `<p class="q s">${esc(v.name)} → ${esc(h.name)}</p>${w.map(x => `<p class="warn">${esc(x)}</p>`).join('')}<label class="fld">${go ? '搬送開始時刻' : '病院到着時刻'}<input id="inp" type="time" class="time" value="${toHM(fix ? t.departAt : now)}"></label><p class="hint">いまの時刻が入っています。違うときは直してください。</p>`,
@@ -764,25 +772,92 @@
       save() {
         const v0 = $('#inp').value, at = v0 === toHM(now) && !fix ? now : fromHM(v0); if (!at) return toast('時刻を入力してください');
         if (!go && at < Number(t.departAt) - 60000) return toast('搬送開始より前の時刻です');
-        const patch = {}; g.forEach(p => { const b = `patients/${p.id}/tr`; patch[`${b}/status`] = st; patch[`${b}/${go ? 'departAt' : 'arriveAt'}`] = at; patch[`${b}/at`] = now; patch[`${b}/by`] = me.name || ROLES[me.role]; });
+        const patch = {}; g.forEach(p => { const b = `patients/${p.id}/tr`; patch[`${b}/status`] = st; patch[`${b}/${go ? 'departAt' : 'arriveAt'}`] = at; patch[`${b}/${go ? 'departBy' : 'arriveBy'}`] = me.role === 'field' ? me.unit : ROLES[me.role]; patch[`${b}/at`] = now; patch[`${b}/by`] = me.name || ROLES[me.role]; });
         // 同じ部隊が運ぶ人が全員着いたら、部隊は「病院」にいる
         if (!go && t.vehicleId && !T.living(S.data).some(p => (p.tr || {}).vehicleId === t.vehicleId && p.tr.status === 'moving' && !g.some(x => x.id === p.id))) patch[`vehicles/${t.vehicleId}/state`] = 'away';
         S.update(patch); if (!fix) ui.step = 'run'; closeSheet(); toast(`${go ? '搬送開始' : '病院到着'} ${toHM(at)} を記録しました`);
       }
     });
   }
-  async function undoDepart(ids) { const g = pick(ids); if (!await ask('搬送開始の記録を取り消し、出発待ちに戻しますか？', '取り消す')) return; const patch = {}; g.forEach(p => { patch[`patients/${p.id}/tr/status`] = 'wait'; patch[`patients/${p.id}/tr/departAt`] = null; }); S.update(patch); ui.step = 'go'; render(); }
+  async function undoDepart(ids) { const g = pick(ids); if (!await ask('搬送開始の記録を取り消し、出発待ちに戻しますか？', '取り消す')) return; const patch = {}; g.forEach(p => { patch[`patients/${p.id}/tr/status`] = 'wait'; patch[`patients/${p.id}/tr/departAt`] = null; patch[`patients/${p.id}/tr/departBy`] = null; }); S.update(patch); ui.step = 'go'; render(); }
   // 自分の部隊への搬送指示（現場隊員の画面）
   function myOrders() {
-    const mine = T.living(S.data).filter(p => p.tr && p.tr.toldAt && p.tr.status !== 'arrived' && (veh(p.tr.vehicleId) || {}).name === me.unit); if (!mine.length) return '';
-    return groupOf(mine).map(g => { const h = hosp(g[0].tr.hospitalId) || {}; return `<section class="trip mine"><small>${esc(me.unit)} への搬送指示　${hm(g[0].tr.toldAt)}</small><h3>→ ${esc(h.name)}</h3>${g.map(p => pline(p)).join('')}<p class="when">${g[0].tr.departAt ? `搬送開始 ${hm(g[0].tr.departAt)}` : '出発したら、搬送開始を指揮本部へ報告してください。'}${h.eta ? `　約${esc(h.eta)}分` : ''}${h.tel ? `　電話 ${esc(h.tel)}` : ''}</p></section>`; }).join('');
+    const T0 = T.living(S.data), mv = list(S.data.vehicles).find(v => v.name === me.unit && v.state !== 'left'); if (!mv) return '';
+    const mine = T0.filter(p => p.tr && p.tr.vehicleId === mv.id && p.tr.toldAt && p.tr.status !== 'arrived');
+    const back = mv.state === 'away' ? `<section class="trip mine"><h3>病院到着を報告しました</h3><p class="when">現場に戻ったら押してください。次の搬送に入れるようになります。</p>${btn('here', '現場に戻った', 'pri big', did(mv.id))}</section>` : '';
+    return back + groupOf(mine).map(g => {
+      const t = g[0].tr, h = hosp(t.hospitalId) || {}, D = `data-ids="${esc(g.map(p => p.id).join(','))}"`, run = t.status === 'moving';
+      return `<section class="trip mine"><small>${esc(me.unit)} への搬送指示　${hm(t.toldAt)}</small><h3>→ ${esc(h.name)}${h.eta ? `<small>　約${esc(h.eta)}分</small>` : ''}</h3>${g.map(p => pline(p)).join('')}${h.tel ? `<p class="when">${telLink(h.tel)}</p>` : ''}
+        ${run ? `<p class="when">搬送開始 <b>${hm(t.departAt)}</b></p>${btn('time', '病院に到着した', 'pri big', `data-s="arrived" ${D}`)}<button class="link" data-a="time" data-s="moving" data-fix="1" ${D}>搬送開始時刻を直す</button>` : btn('time', '搬送を開始した', 'pri big', `data-s="moving" ${D}`)}</section>`;
+    }).join('');
   }
-  const link = () => { const q = new URLSearchParams({ r: me.room }); if (me.db && me.db !== (CFG.dbUrl || '')) q.set('db', me.db); return location.protocol === 'file:' ? '' : `${location.origin}${location.pathname}#${q}`; };
+  const telLink = t => { const n = String(t || '').normalize('NFKC').replace(/[^\d+#*]/g, ''); return n ? `<a class="btn tel" href="tel:${esc(n)}">電話 ${esc(t)}</a>` : ''; };
+
+  /* ---------- 医療機関の画面 ---------- */
+  function viewIncoming() {
+    const h = hosp(me.hid);
+    if (!h) { const hs = list(S.data.hospitals).sort((a, b) => String(a.name).localeCompare(b.name, 'ja')); return `<h1>自院を選んでください</h1>${hs.length ? `<div class="picks">${hs.map(x => `<button class="pick" data-a="myHosp" ${did(x.id)}><b>${esc(x.name)}</b></button>`).join('')}</div>` : '<p class="empty">病院がまだ登録されていません。</p>'}<p class="hint">一覧にないときは、司令課か指揮本部に登録を依頼してください。登録されると、ここに出ます。</p>`; }
+    const ps = T.living(S.data).filter(p => p.tr && p.tr.hospitalId === me.hid), st = k => sorted(ps.filter(p => (p.tr.status || 'wait') === k)), n = (a, c) => a.filter(p => p.cat === c).length;
+    const eta = p => h.eta && p.tr.departAt ? hm(Number(p.tr.departAt) + Number(h.eta) * 60000) : '';
+    const item = p => `<div class="trow">${pline(p, `<small class="inf">${esc(p.tr.status === 'arrived' ? `${hm(p.tr.arriveAt)} 到着` : p.tr.status === 'moving' ? `${hm(p.tr.departAt)} 搬送開始${eta(p) ? `・到着見込み ${eta(p)}` : ''}` : '出発前（変更の可能性あり）')}${vName(p) ? '　' + esc(vName(p)) : ''}</small>`)}<button class="chip pdf" data-a="pdf" ${did(p.id)}>PDF</button></div>`;
+    const sec = (l, k, none) => { const a = st(k); return `<h2>${l}（${a.length}名）</h2>${a.map(item).join('') || `<p class="empty">${none}</p>`}`; };
+    return `<h1>${esc(h.name)} への搬送</h1><table class="sum"><thead><tr><th></th><th scope="col">搬送予定</th><th scope="col">搬送中</th><th scope="col">到着</th><th scope="col">受入可</th></tr></thead><tbody>${['1', '2', '3'].map(c => `<tr><th scope="row">${catChip(c)}</th><td>${n(st('wait'), c)}</td><td class="big">${n(st('moving'), c)}</td><td>${n(st('arrived'), c)}</td><td>${T.capNum(h[T.CAP_KEY[c]])}</td></tr>`).join('')}</tbody></table>
+      <div class="tools">${ps.length ? btn('pdfHosp', `${ps.length}名をまとめてPDF`, 'pri') : ''}<button class="chip" data-a="myHosp" data-id="">病院を選び直す</button></div>
+      ${sec('搬送中', 'moving', '搬送中の傷病者はいません。')}${sec('搬送予定', 'wait', '搬送予定の傷病者はいません。')}${st('arrived').length ? sec('到着', 'arrived', '') : ''}`;
+  }
+
+  /* ---------- PDF出力 ---------- */
+  function recordOf(p) {
+    const tags = T.splitTags(p), cur = tags[tags.length - 1], rs = T.byEntry(p).filter(x => x.cat), L = rs[rs.length - 1] || {}, t = p.tr || {}, uniq = (k, n = 4) => [...new Set(cur.map(x => x[k]).filter(Boolean))].slice(-n), dt = x => { const d = new Date(Number(x)); return `${d.getMonth() + 1}月${d.getDate()}日 ${d.getHours()}時${pad(d.getMinutes())}分`; }, fj = f => [].concat(f || []).join('、'), o = x => x ? `（${x}）` : '';
+    const notes = list(p.notes).sort((a, b) => a.at - b.at), inj = Object.fromEntries(B.entries(p).map(([k, v]) => [k, B.text(k, v)]));
+    return {
+      no: tagNo(p), num: p.band ? String(Number(numOf(T.bandState(p).code))) : `仮${p.no}`, old: oldBands(p), unit: curUnit(p) || '', org: CFG.orgName || '', incident: (S.data.meta || {}).name || '訓練', printed: localDT(Date.now()).replace('T', ' '), cat: p.cat || T.catOf(p), flag: [bandNote(p), review(p)].filter(Boolean).join('／'),
+      name: p.name || '', age: p.age || '', ageT: ageT(p.age), sexT: sexT(p.sex), addr: p.addr || '', tel: p.tel || '', times: cur.filter(x => x.at).slice(-3).map(x => dt(x.at)), bys: uniq('by', 3), places: uniq('place', 2), orgs: uniq('org', 3), qual: L.qual, passed: cur.map(x => x.cat).filter(Boolean),
+      rescue: p.rescue, rescuePlace: p.rescuePlace || '', rescueTeam: p.rescueTeam || '', rescueKind: p.rescueKind, carrier: vName(p), hospital: hName(p), status: ST[t.status] || ST.wait, told: hm(t.toldAt), depart: hm(t.departAt), arrive: hm(t.arriveAt),
+      lines: cur.filter(x => x.findings).map(x => `${x.method === '直接' ? '' : x.method + '：'}${fj(x.findings)}${o(x.org)}`).concat(notes.map(x => x.text + o(x.org)), Object.values(inj)),
+      rounds: rs.map(x => ({ cat: x.cat, time: `${dt(x.at)}`, method: x.method === '直接' ? '直接選択' : x.method + '法', findings: fj(x.findings), who: [x.org, x.by, x.qual, x.place].filter(Boolean).join('・') })),
+      attach: list(p.attach).sort((a, b) => a.seq - b.seq).map(x => `${x.from}→${x.to}（${hm(x.at)}）`), notes: notes.map(x => `${hm(x.at)}　${x.text}${o(x.org)}`), inj, photos: photosOf(p).map(x => ({ id: x.id, cap: photoCap(x) }))
+    };
+  }
+  let making = false;
+  async function makePdf(ps, name) {
+    if (making) return toast('PDFを作成中です'); if (!ps.length) return toast('出力する傷病者がいません');
+    if (ps.length > 30 && !await ask(`${ps.length}名分を出力します。時間がかかることがあります。`, '出力する')) return;
+    making = true;
+    try {
+      toast('PDFを作成しています…'); const { blob, miss } = await window.Report.make(ps.map(recordOf), name, `${(S.data.meta || {}).name || '訓練'}　訓練・試験用`, i => { if (ps.length > 1) toast(`PDFを作成しています… ${i}／${ps.length}名`); });
+      const file = `${name}_${localDT(Date.now()).replace(/[-T:]/g, '')}.pdf`, f = new File([blob], file, { type: 'application/pdf' }), url = URL.createObjectURL(blob), can2 = navigator.canShare && navigator.canShare({ files: [f] });
+      openSheet({
+        title: 'PDFができました', body: () => `<p><b>${esc(file)}</b><br><span class="mut">${ps.length}名・${Math.max(0.1, blob.size / 1048576).toFixed(1)}MB</span></p>${miss ? `<p class="warn">写真${miss}枚は、まだ届いていないため入っていません。</p>` : ''}<p>1人につき2ページです。<b>両面印刷（長辺とじ）</b>で、1人1枚になります。</p><p class="hint">傷病者の情報が入っています。保存先と送り先に注意してください。</p>`,
+        foot: () => `<a class="btn pri big center" href="${url}" download="${esc(file)}">保存する</a>${can2 ? btn('shareText', '共有・ほかのアプリで開く', 'big') : ''}`, share() { navigator.share({ files: [f] }).catch(() => { }); }, onClose() { setTimeout(() => URL.revokeObjectURL(url), 60000); }
+      });
+    } catch (e) { toast('PDFを作成できませんでした。もう一度お試しください'); } finally { making = false; }
+  }
+
+  /* ---------- 連絡先一覧 ---------- */
+  const CK = ['病院', '消防', '医療チーム', '行政・警察', 'その他'];
+  function viewContacts() {
+    const own = list(S.data.contacts), auto = list(S.data.hospitals).filter(h => h.tel).map(h => ({ name: h.name, kind: '病院', tel: h.tel, src: '病院一覧より' })).concat(list(S.data.vehicles).filter(v => v.tel && v.state !== 'left').map(v => ({ name: v.name, kind: ['DMAT', 'YMAT', 'ドクターカー'].includes(v.kind) ? '医療チーム' : '消防', tel: v.tel, src: '部隊より' })));
+    const all = own.concat(auto), saved = ls.get('tri:contacts', []).filter(c => !own.some(x => x.name === c.name && x.tel === c.tel));
+    return `<h1>連絡先一覧</h1><div class="tools">${me.role === 'hosp' ? '' : btn('contact', '＋ 連絡先を追加', 'pri')}${saved.length && me.role !== 'hosp' ? `<button class="chip" data-a="loadContacts">この端末の前回の連絡先を読み込む（${saved.length}件）</button>` : ''}</div>
+      ${CK.map(k => { const a = all.filter(c => (CK.includes(c.kind) ? c.kind : 'その他') === k); return a.length ? `<h2>${k}</h2><ul class="cts">${a.map(c => `<li><div><b>${esc(c.name)}</b><small>${esc([c.person, c.note, c.src].filter(Boolean).join('・'))}</small></div>${telLink(c.tel)}${c.id && me.role !== 'hosp' ? `<button class="chip dt" data-a="contact" ${did(c.id)}>変更</button>` : ''}</li>`).join('')}</ul>` : ''; }).join('') || '<p class="empty">連絡先はまだありません。病院や部隊に電話を入れると、ここにも自動で出ます。</p>'}
+      <p class="hint">参加している全員が見られます。追加・変更は、医療機関以外の全員ができます。個人の携帯番号は入れず、機関の番号か訓練用の番号を使ってください。</p>`;
+  }
+  const keepContacts = () => ls.set('tri:contacts', list(S.data.contacts).map(({ name, kind, person, tel, note }) => ({ name, kind, person, tel, note })));
+  function contactSheet(id) {
+    const c = id ? (S.data.contacts || {})[id] || {} : { kind: '病院' };
+    formSheet(id ? '連絡先の変更' : '連絡先を追加', [{ k: 'kind', l: '種類', t: 'opts', o: CK.map(k => [k, k]) }, { k: 'name', l: '名前（機関・部署）', ph: '例 A病院 救急外来' }, { k: 'tel', l: '電話', m: 'tel' }, { k: 'person', l: '担当', ph: '例 当直医師' }, { k: 'note', l: '備考' }], c, v => {
+      if (!has(v.name)) return '名前を入力してください。'; if (!has(v.tel)) return '電話を入力してください。';
+      S.update(patchOf(`contacts/${id || uid('c')}`, { kind: v.kind, name: has(v.name), tel: has(v.tel), person: v.person, note: v.note })); keepContacts();
+    }, id && (() => delRes('contacts', null, id, c.name)));
+  }
+  function loadContacts() { const own = list(S.data.contacts), patch = {}; ls.get('tri:contacts', []).filter(c => !own.some(x => x.name === c.name && x.tel === c.tel)).forEach(c => { patch[`contacts/${uid('c')}`] = c; }); S.update(patch); toast('連絡先を読み込みました'); }
+  const link = as => { const q = new URLSearchParams({ r: me.room }); if (me.db && me.db !== (CFG.dbUrl || '')) q.set('db', me.db); if (as) q.set('as', as); return location.protocol === 'file:' ? '' : `${location.origin}${location.pathname}#${q}`; };
   function viewSettings() {
     const card = (h, b) => `<section class="card"><h3>${h}</h3>${b}</section>`;
     return `<h1>設定</h1><div class="split"><div>
-      ${card('ほかのスマホを参加させる', me.db ? `${link() ? `<div class="qr">${qrSvg(link(), 12)}</div>` : ''}<p class="mut">災害コード</p><p class="code">${esc(me.room)}</p>${btn('copy', '参加用リンクをコピー')}<p class="hint">このリンクを知っている人は全員、記録を見て書き換えられます。</p>` : '<p>いまは<b>この端末の中だけ</b>で動いています。同じブラウザの別タブとは共有されます。</p><p>複数のスマホで共有するには、同期先（Firebase など）を設定してください。手順は README にあります。設定してから災害を新しく作ると、<b>災害コードと参加用QRがここに表示されます</b>。</p>')}
-      ${card('QRカード', `<p>負傷者に付ける小さなカードを印刷します（A4に10枚）。前回の続きの番号が入ります。同じ番号を2枚作らないようにしてください。</p>${btn('bands', 'カードを印刷する')}`)}
+      ${card('ほかのスマホを参加させる', me.db ? `${link() ? `<div class="qr">${qrSvg(link(), 12)}</div>` : ''}<p class="mut">災害コード</p><p class="code">${esc(me.room)}</p>${btn('copy', '参加用リンクをコピー')} ${me.role === 'hosp' ? '' : btn('hjoin', '医療機関用のQR')}<p class="hint">このリンクを知っている人は全員、記録を見て書き換えられます。</p>` : '<p>いまは<b>この端末の中だけ</b>で動いています。同じブラウザの別タブとは共有されます。</p><p>複数のスマホで共有するには、同期先（Firebase など）を設定してください。手順は README にあります。設定してから災害を新しく作ると、<b>災害コードと参加用QRがここに表示されます</b>。</p>')}
+      ${card('QRカード', `<p>負傷者に付けるカードを印刷します（A4に6枚）。前回の続きの番号が入ります。同じ番号を2枚作らないようにしてください。</p>${btn('bands', 'カードを印刷する')}`)}
       </div><div>${card('自分の情報', `<dl class="kv"><dt>役割</dt><dd>${ROLES[me.role]}</dd><dt>部隊名</dt><dd>${esc(me.unit)}</dd><dt>実施隊名</dt><dd>${esc(me.org)}</dd><dt>氏名</dt><dd>${esc(me.name)}</dd><dt>資格</dt><dd>${esc(me.qual)}</dd></dl>${btn('profile', '変更する')}`)}
       ${card('同期', `<p>${syncText()}</p><p class="mut brk">${esc(me.db || '同期先なし')}</p>${me.db ? btn('sync', 'いま同期する') : ''}${S.bad ? btn('retry', `送れなかった${S.bad}件を再送`) : ''}`)}
       ${card('訓練データ', can.transport() ? `<p>${btn('sample', '見本データを入れる')}</p><p>${btn('reset', 'この災害の記録をすべて消す', 'dngb')}</p>` : '<p class="mut">見本データの投入と全消去は、指揮本部・司令課で行えます。</p>')}
@@ -800,7 +875,7 @@
   function viewSetup() {
     const s = setup, f = (k, l, ph, extra = '') => `<label class="fld">${l}<input data-s="${k}" value="${esc(s[k])}" placeholder="${esc(ph)}" autocomplete="off" ${extra}></label>`;
     const seg = (a, k, arr, cls) => `<div class="opts ${cls}">${arr.map(([v, l]) => `<button class="opt ${s[k] === v ? 'sel' : ''}" aria-pressed="${s[k] === v}" data-a="${a}" data-v="${v}">${l}</button>`).join('')}</div>`;
-    return `<div class="setup"><h1>トリアージ</h1><fieldset><legend>役割</legend>${seg('srole', 'role', Object.entries(ROLES), 'three')}</fieldset>
+    return `<div class="setup"><h1>トリアージ</h1><fieldset><legend>役割</legend>${s.lock ? '<p>医療機関（閲覧とPDF出力）</p>' : seg('srole', 'role', Object.entries(ROLES), 'two')}</fieldset>
       ${s.edit ? '' : `<fieldset><legend>災害</legend>${seg('smode', 'mode', [['new', '新しく作る'], ['join', 'コードで参加']], 'two')}${s.mode === 'new' ? f('rname', '災害名', '例 列車事故訓練') : f('room', '災害コード', 'XXXX-XXXX-XXXX', 'autocapitalize="characters"') + `<p class="hint">災害を作った人の「設定」画面にあります。そこのQRをスマホの標準カメラで読むと、入力せずに参加できます。${s.db ? '' : '<b>いまは同期先が未設定なので、コードを入れてもほかのスマホとは共有されません。</b>'}</p>`}</fieldset>`}
       <fieldset><legend>自分の情報</legend>${s.role === 'field' ? seg('skind', 'kind', typeOpts, 'three') + f('base', '隊の名前', '例 横浜') + `<p class="hint" id="uprev">${unitPrev()}</p>` : ''}${f('name', '氏名', '例 訓練 一郎')}${s.role === 'field' ? seg('squal', 'qual', ['医師', '救急救命士', 'その他'].map(q => [q, q]), 'three') : ''}</fieldset>
       ${s.edit ? '' : `<details ${s.db !== (CFG.dbUrl || '') ? 'open' : ''}><summary>同期先：${s.db ? esc(s.db) : 'この端末の中だけ（試し用）'}</summary>${f('db', '同期先のURL', 'https://…firebasedatabase.app', 'inputmode="url"')}<p class="hint">空のままなら1台だけで試せます。</p></details>`}
@@ -823,7 +898,7 @@
   const ROOM = /^[A-Z0-9]{4}(-[A-Z0-9]{4}){2}$/;
   function begin() {
     drafts = ls.get('tri:drafts:' + me.room, {}); known = null; ui.pid = null; ui.sel.clear();
-    ui.tab = me.role === 'field' ? 'tag' : 'pat'; S.open(me.room, me.db); render(); scrollTo(0, 0); PH.flush();
+    ui.tab = me.role === 'field' ? 'tag' : me.role === 'hosp' ? 'inc' : 'pat'; S.open(me.room, me.db); render(); scrollTo(0, 0); PH.flush();
   }
 
   /* ---------- 病院・部隊・医師・搬送の入力 ---------- */
@@ -834,10 +909,11 @@
       body: () => fields.map(f => {
         if (f.t === 'opts') return `<p class="lab">${f.l}</p><div class="chips">${f.o.map(([k, l]) => `<button class="chip ${v[f.k] === k ? 'sel' : ''}" aria-pressed="${v[f.k] === k}" data-a="fOpt" data-k="${f.k}" data-v="${esc(k)}">${esc(l)}</button>`).join('')}</div>`;
         if (f.t === 'step') return `<div class="stepper ${f.c || ''}"><span>${f.l}</span><button data-a="fStep" data-k="${f.k}" data-d="-1" aria-label="${f.l}を減らす">−</button><input data-f="${f.k}" inputmode="numeric" value="${T.capNum(v[f.k])}" aria-label="${f.l}"><button data-a="fStep" data-k="${f.k}" data-d="1" aria-label="${f.l}を増やす">＋</button></div>`;
+        if (f.t === 'info') return `<p class="mut">${esc(f.l)}</p>`;
         if (f.t === 'time') return `<label class="fld">${f.l}<input type="time" data-f="${f.k}" value="${esc(v[f.k])}"></label>`;
         return `<label class="fld">${f.l}<input data-f="${f.k}" value="${esc(v[f.k])}" placeholder="${esc(f.ph)}" ${f.m ? `inputmode="${f.m}"` : ''} autocomplete="off"></label>`;
-      }).join('') + (noMic ? '<p class="vmsg" id="vmsg"></p>' : micBtn('選んだ欄に音声で入力')) + (onDel ? '<button class="link dng" data-a="fDel">削除する</button>' : ''),
-      foot: () => btn('saveInp', noMic ? '印刷へ進む' : '保存', 'pri big'),
+      }).join('') + (noMic ? '<p class="vmsg" id="vmsg" role="alert"></p>' : micBtn('選んだ欄に音声で入力')) + (onDel ? '<button class="link dng" data-a="fDel">削除する</button>' : ''),
+      foot: () => btn('saveInp', noMic === true ? '印刷へ進む' : '保存', 'pri big'),
       onInput(e) { const k = e.target.dataset.f; if (k) v[k] = e.target.value; },
       fopt(k, x) { v[k] = x; drawSheet(); }, step(k, d) { v[k] = Math.max(0, T.capNum(v[k]) + d); drawSheet(); },
       voice(t, alts = [t]) { const k = this.focusK, f = fields.find(x => x.k === k); if (!f) return vmsg('先に入力する欄を選んでください。'); const n = T.firstOf(alts, T.parseNumber); if (f.t === 'step' || f.m === 'numeric') { if (n === null) return vmsg(`「${t}」から数を読み取れません。`); v[k] = n; } else v[k] = t.replace(/[。、]$/, ''); drawSheet(); vmsg(`「${t}」`); },
@@ -852,26 +928,42 @@
     const patch = { [`${coll}/${id}`]: null }; u.forEach(p => { patch[`patients/${p.id}/tr/${key}`] = null; }); S.update(patch); return true;
   }
   const has = v => String(v || '').trim();
-  function hospInfo(id) { const h = hosp(id); if (!h) return; const l = T.hospitalLoad(S.data)[id]; openSheet({ title: h.name, body: () => `<dl class="kv"><dt>受入</dt><dd>${HST[h.status] || HST.check}</dd>${['1', '2', '3'].map(c => `<dt>${catChip(c)}</dt><dd>空き ${T.remaining(h, l, c)}名（受入可${T.capNum(h[T.CAP_KEY[c]])}・割当${(l || {})[c] || 0}）</dd>`).join('')}<dt>所要時間</dt><dd>${h.eta ? esc(h.eta) + '分' : '未記入'}</dd><dt>ヘリ</dt><dd>${h.heli ? '離着陸可' : '不可・未確認'}</dd><dt>派遣可能医師</dt><dd>${h.doctors ? esc(h.doctors) + '名' : '未記入'}</dd><dt>電話</dt><dd>${esc(h.tel || '未記入')}</dd><dt>備考</dt><dd>${esc(h.note || 'なし')}</dd><dt>更新</dt><dd>${hm(h.updatedAt)}</dd></dl>` }); }
+  function hospInfo(id) { const h = hosp(id); if (!h) return; const l = T.hospitalLoad(S.data)[id]; openSheet({ title: h.name, body: () => `<dl class="kv"><dt>受入</dt><dd>${HST[h.status] || HST.check}</dd>${['1', '2', '3'].map(c => `<dt>${catChip(c)}</dt><dd>空き ${T.remaining(h, l, c)}名（受入可${T.capNum(h[T.CAP_KEY[c]])}・割当${(l || {})[c] || 0}）</dd>`).join('')}<dt>所要時間</dt><dd>${h.eta ? esc(h.eta) + '分' : '未記入'}</dd><dt>ヘリ</dt><dd>${h.heli ? '離着陸可' : '不可・未確認'}</dd><dt>派遣可能医師</dt><dd>${h.doctors ? esc(h.doctors) + '名' : '未記入'}</dd><dt>電話</dt><dd>${esc(h.tel || '未記入')}</dd><dt>備考</dt><dd>${esc(h.note || 'なし')}</dd><dt>更新</dt><dd>${hm(h.updatedAt)}　${esc(h.updatedBy || '')}</dd></dl>` }); }
   function hospSheet(id) {
     const h = id ? hosp(id) || {} : { status: 'open', heli: '' };
-    formSheet(id ? '病院情報の変更' : '病院を追加', [{ k: 'name', l: '病院名' }, { k: 'status', l: '受入', t: 'opts', o: Object.entries(HST) },
+    formSheet(id ? '病院情報の変更' : '病院を追加', [...(id && h.updatedAt ? [{ t: 'info', l: `最終更新 ${hm(h.updatedAt)}　${h.updatedBy || ''}` }] : []), { k: 'name', l: '病院名' }, { k: 'status', l: '受入', t: 'opts', o: Object.entries(HST) },
       { k: 'r', l: '赤 Ⅰ', t: 'step', c: 'k1' }, { k: 'y', l: '黄 Ⅱ', t: 'step', c: 'k2' }, { k: 'g', l: '緑 Ⅲ', t: 'step', c: 'k3' },
       { k: 'eta', l: '現場からの所要時間（分）', m: 'numeric' }, { k: 'heli', l: 'ヘリの離着陸', t: 'opts', o: [['1', '可'], ['', '不可・未確認']] },
       { k: 'doctors', l: '現場へ派遣できる医師（名）', m: 'numeric' }, { k: 'tel', l: '電話', m: 'tel' }, { k: 'note', l: '備考', ph: '例 熱傷対応可' }], Object.assign({ heli: '' }, h), v => {
       if (!has(v.name)) return '病院名を入力してください。';
-      S.update(patchOf(`hospitals/${id || uid('h')}`, { name: has(v.name), status: v.status, r: T.capNum(v.r), y: T.capNum(v.y), g: T.capNum(v.g), eta: T.parseNumber(v.eta), heli: v.heli, doctors: T.parseNumber(v.doctors), tel: v.tel, note: v.note, updatedAt: Date.now(), updatedBy: me.name }));
+      S.update(patchOf(`hospitals/${id || uid('h')}`, { name: has(v.name), status: v.status, r: T.capNum(v.r), y: T.capNum(v.y), g: T.capNum(v.g), eta: T.parseNumber(v.eta), heli: v.heli, doctors: T.parseNumber(v.doctors), tel: v.tel, note: v.note, updatedAt: Date.now(), updatedBy: [ROLES[me.role], me.name].filter(Boolean).join(' ') }));
     }, id && (() => delRes('hospitals', 'hospitalId', id, h.name)));
   }
+  const rule = () => T.ambRule((S.data.meta || {}).amb);
+  const ruleText = x => `赤${x.r}名まで${x.mix ? '' : '（ほかの人と同乗しない）'}、黄${x.y}名まで、合わせて${x.g}名まで`;
+  function ruleSheet() {
+    const x = rule();
+    formSheet('救急隊の乗車基準', [{ t: 'info', l: '1隊に乗せる人数の基準です。地域の基準に合わせて変えてください。超えたときは注意を出しますが、決定はできます。' }, { k: 'r', l: '赤の上限', t: 'step', c: 'k1' }, { k: 'y', l: '黄の上限', t: 'step', c: 'k2' }, { k: 'g', l: '合計の上限（緑だけのとき）', t: 'step', c: 'k3' }, { k: 'mix', l: '赤とほかの負傷者の同乗', t: 'opts', o: [['', 'しない'], ['1', 'できる']] }], Object.assign({}, x, { mix: x.mix ? '1' : '' }),
+      v => { const g = T.capNum(v.g); if (g < 1 || T.capNum(v.r) < 1 || T.capNum(v.y) < 1) return '1名以上にしてください。'; if (T.capNum(v.r) > g || T.capNum(v.y) > g) return '合計の上限は、赤・黄の上限以上にしてください。'; const o = { r: T.capNum(v.r), y: T.capNum(v.y), g, mix: v.mix === '1' }; S.update({ 'meta/amb': o }); toast(ruleText(o)); }, null, 'plain');
+  }
+  // この部隊に n 人（区分別）を足せるか。だめなら理由
+  function fit(v, id, n, mix) {
+    const m = mix[id], sum = {}; T.CAT_KEYS.forEach(c => { sum[c] = ((m && m.n[c]) || 0) + (n[c] || 0); });
+    if (m && m.moving) return '搬送中です';
+    if (v.kind === '救急隊') return T.ambCheck(sum, rule());
+    return Object.values(sum).reduce((a, b) => a + b, 0) > T.capNum(v.cap) ? `定員${T.capNum(v.cap)}名を超えます` : null;
+  }
+  const mixText = m => m ? T.CAT_KEYS.filter(c => m.n[c]).map(c => `${T.CATS[c].color}${m.n[c]}`).join('・') : '';
   function vehSheet(id, kind) {
     const v0 = id ? veh(id) || {} : { kind, state: 'here' }, U = UNITS[v0.kind] || UNITS.その他, amb = v0.kind === '救急隊';
     const f = [{ k: 'state', l: '状況', t: 'opts', o: Object.entries(UST).filter(([k]) => id || k === 'here' || k === 'req') }, { k: 'name', l: amb ? '隊の名前' : '名前', ph: amb ? '例 横浜（横浜Aになります）' : { ヘリ: '例 消防ヘリ1', 大型バス: '例 大型バス1' }[v0.kind] || `例 A病院 ${v0.kind === 'その他' ? '' : v0.kind}` }, { k: 'time', l: '現場到着時刻', t: 'time' }];
     if (U.doc) f.push({ k: 'doctors', l: '医師（名）', t: 'step' });
-    f.push({ k: 'cap', l: '搬送できる人数', t: 'step' }, { k: 'note', l: '備考', ph: U.doc ? '例 現場救護所で活動' : '' });
+    if (!amb) f.push({ k: 'cap', l: '搬送できる人数', t: 'step' });
+    f.push({ k: 'tel', l: '電話', m: 'tel' }, { k: 'note', l: '備考', ph: U.doc ? '例 現場救護所で活動' : '' });
     formSheet(id ? `${v0.name} の詳細` : `${kind}を登録`, f, Object.assign({ cap: U.cap, doctors: U.doc, state: 'here' }, v0, { time: toHM(v0.arrivedAt) }), v => {
       let name = has(v.name); if (!name) return '名前を入力してください。'; if (amb) name = makeUnit(name, 'A').unit;
       if (list(S.data.vehicles).some(x => x.id !== id && x.name === name && x.state !== 'left')) return `${name} はすでに登録されています。`;
-      S.update(patchOf(`vehicles/${id || uid('v')}`, { kind: v0.kind, name, state: v.state, cap: T.capNum(v.cap), doctors: U.doc ? T.capNum(v.doctors) : null, note: v.note, arrivedAt: v.state === 'req' ? null : fromHM(v.time) })); toast(`${name} を${id ? '更新' : '登録'}しました`);
+      S.update(patchOf(`vehicles/${id || uid('v')}`, { kind: v0.kind, name, state: v.state, tel: v.tel, cap: amb ? UNITS.救急隊.cap : T.capNum(v.cap), doctors: U.doc ? T.capNum(v.doctors) : null, note: v.note, arrivedAt: v.state === 'req' ? null : fromHM(v.time) })); toast(`${name} を${id ? '更新' : '登録'}しました`);
     }, id && (() => delRes('vehicles', 'vehicleId', id, v0.name)));
   }
   /* だれを → どの部隊で → どの病院へ */
@@ -879,13 +971,14 @@
     const ps = ids.map(patient).filter(Boolean).map(p => Object.assign(p, { cat: T.catOf(p) })); if (!ps.length) return;
     const one = ps.length === 1 ? ps[0] : null, KS = ['1', '2', '3'], cnt = c => ps.filter(p => p.cat === c).length, same = k => ps.every(p => (p.tr || {})[k] === (ps[0].tr || {})[k]) ? (ps[0].tr || {})[k] || '' : '';
     const s = { hospitalId: same('hospitalId'), vehicleId: same('vehicleId') };
-    const info = () => { const d = S.clone(S.data); ids.forEach(i => { if (d.patients && d.patients[i]) delete d.patients[i].tr; }); return { load: T.hospitalLoad(d), vl: T.vehicleLoad(d) }; }; // 自分たちの分を除いた残数
-    const st0 = u => u.state || 'here';
+    const info = () => { const d = S.clone(S.data); ids.forEach(i => { if (d.patients && d.patients[i]) delete d.patients[i].tr; }); return { load: T.hospitalLoad(d), mix: T.vehicleMix(d) }; }; // 自分たちの分を除いた残数
+    const st0 = u => u.state || 'here', cats = Object.fromEntries(T.CAT_KEYS.map(c => [c, cnt(c)]));
     const over = () => {
-      const { load, vl } = info(), h = hosp(s.hospitalId), v = veh(s.vehicleId), w = [];
+      const { load, mix } = info(), h = hosp(s.hospitalId), v = veh(s.vehicleId), w = [];
       if (h && h.status !== 'open') w.push(`${h.name} は「${HST[h.status] || HST.check}」です。`);
       if (h) KS.forEach(c => { const x = T.remaining(h, load[s.hospitalId], c); if (cnt(c) > x) w.push(`${h.name} の${T.CATS[c].color}の空きは${Math.max(0, x)}名です（${cnt(c)}名を割当）。`); });
-      if (v && (vl[s.vehicleId] || 0) + ps.length > T.capNum(v.cap)) w.push(`${v.name} の定員${T.capNum(v.cap)}名を超えます。`);
+      const why = v && fit(v, s.vehicleId, cats, mix); if (why) w.push(`${v.name}：${why}。`);
+      const other = v && h && mix[s.vehicleId] && mix[s.vehicleId].hosp.find(x => x !== s.hospitalId); if (other) w.push(`${v.name} は、ほかの負傷者を ${(hosp(other) || {}).name || '別の病院'} へ運ぶ予定です。`);
       if (v && st0(v) !== 'here') w.push(`${v.name} は「${UST[st0(v)]}」です。`);
       return w;
     };
@@ -893,14 +986,14 @@
     openSheet({
       title: one ? '搬送を決める' : `${ps.length}名の搬送を決める`,
       body() {
-        const { load, vl } = info(), us = list(S.data.vehicles).filter(v => T.capNum(v.cap) && st0(v) !== 'left'), free = v => st0(v) === 'here' && (vl[v.id] || 0) + ps.length <= T.capNum(v.cap), ord = Object.keys(UNITS);
+        const { load, mix } = info(), us = list(S.data.vehicles).filter(v => T.capNum(v.cap) && st0(v) !== 'left'), free = v => st0(v) === 'here' && !fit(v, v.id, cats, mix), ord = Object.keys(UNITS);
         const hs = list(S.data.hospitals).map(h => Object.assign(h, { ok: h.status === 'open' && KS.every(c => cnt(c) <= T.remaining(h, load[h.id], c)) })).sort((a, b) => b.ok - a.ok || (Number(a.eta) || 999) - (Number(b.eta) || 999));
-        const uo = v => opt('vehicleId', v.id, `<b>${esc(v.name)}</b><span>${esc(v.kind)}${T.capNum(v.cap) > 1 ? `　${vl[v.id] || 0}／${T.capNum(v.cap)}名` : ''}${free(v) ? '' : `　<em>${st0(v) !== 'here' ? UST[st0(v)] : '割当済'}</em>`}</span>`, free(v) ? '' : 'off');
+        const uo = v => opt('vehicleId', v.id, `<b>${esc(v.name)}</b><span>${esc(v.kind)}${v.kind !== '救急隊' && T.capNum(v.cap) > 1 ? `　${(mix[v.id] || {}).total || 0}／${T.capNum(v.cap)}名` : mix[v.id] ? `　乗車 ${mixText(mix[v.id])}` : ''}${free(v) ? '' : `　<em>${st0(v) !== 'here' ? UST[st0(v)] : fit(v, v.id, cats, mix)}</em>`}</span>`, free(v) ? '' : 'off');
         const ho = h => opt('hospitalId', h.id, `<b>${esc(h.name)}</b><span>${h.status === 'open' ? '' : `<em>${HST[h.status] || HST.check}</em>　`}${KS.filter(cnt).map(c => `${T.CATS[c].color}の空き <b>${T.remaining(h, load[h.id], c)}</b>`).join('　')}${h.eta ? `　${esc(h.eta)}分` : ''}</span>${ui.hd ? `<small>${esc([KS.map(c => `${T.CATS[c].color}${T.remaining(h, load[h.id], c)}`).join(' '), h.heli ? 'ヘリ可' : '', h.tel, h.note].filter(Boolean).join('　'))}</small>` : ''}`, h.ok ? '' : 'off');
         const srt = us.sort((a, b) => ord.indexOf(a.kind) - ord.indexOf(b.kind));
         return `<div class="who">${ps.map(p => `<div>${catChip(p.cat)} <b>${esc(tagNo(p))}</b>　${whoT(p)}</div>`).join('')}${one ? `<small>${esc(lastNote(one))}</small>` : ''}</div>
-          <h3>どの部隊で</h3>${srt.length ? `<div class="picks">${srt.filter(free).concat(srt.filter(v => !free(v))).map(uo).join('')}</div>` : `<p class="empty">搬送できる部隊が未登録です。「1 部隊」で登録してください。</p>`}
-          <div class="h2r"><h3>どの病院へ</h3><button class="chip dt" data-a="hdet">${ui.hd ? '詳細を閉じる' : '病院の詳細'}</button></div>${hs.length ? `<div class="picks">${hs.map(ho).join('')}</div>` : '<p class="empty">病院が未登録です。司令課が「病院一覧」で登録します。</p>'}`;
+          <h3>どの部隊で</h3>${srt.some(v => v.kind === '救急隊') ? `<p class="hint">救急隊：${ruleText(rule())}</p>` : ''}${srt.length ? `<div class="picks">${srt.filter(free).concat(srt.filter(v => !free(v))).map(uo).join('')}</div>` : `<p class="empty">搬送できる部隊が未登録です。「1 部隊」で登録してください。</p>`}
+          <div class="h2r"><h3>どの病院へ</h3><button class="chip dt" data-a="hdet">${ui.hd ? '詳細を閉じる' : '病院の詳細'}</button></div>${hs.length ? `<div class="picks">${hs.map(ho).join('')}</div>` : '<p class="empty">病院が未登録です。「病院」で登録してください。</p>'}`;
       },
       foot() {
         const w = over(), h = hosp(s.hospitalId), v = veh(s.vehicleId), both = h && v;
@@ -944,15 +1037,15 @@
   }
 
   /* ---------- 描画 ---------- */
-  function viewMain() { return { tag: viewTag, pat: viewPatients, hos: viewHospitals, tr: viewTransport, set: viewSettings }[ui.tab](); }
+  function viewMain() { return { tag: viewTag, pat: viewPatients, hos: viewHospitals, tr: viewTransport, con: viewContacts, inc: viewIncoming, set: viewSettings }[ui.tab](); }
   let rq = null;
   const schedule = () => { if (!rq) rq = setTimeout(() => { rq = null; render(true); }, 60); };
   function render(remote) {
     const M = $('#main'), bar = $('#bar'), nav = $('#nav');
     if (!me || setup.edit) { bar.hidden = nav.hidden = true; if (!remote) M.innerHTML = viewSetup(); return; }
     bar.hidden = nav.hidden = false;
-    bar.innerHTML = `<div><b>${esc((S.data.meta || {}).name || '訓練')}</b><small>${ROLES[me.role]}${me.role === 'field' ? '　' + esc(me.unit) : ''}</small></div><button class="sync s-${S.state} ${S.bad || S.storageError ? 'bad' : ''}" data-a="tab" data-v="set">${syncText()}</button>`;
-    nav.innerHTML = (me.role === 'field' ? [['tag', 'タッグ']] : []).concat([['pat', '負傷者一覧'], ['hos', '病院一覧'], ['tr', '搬送調整'], ['set', '設定']]).map(([k, l]) => `<button data-a="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${l}</button>`).join('');
+    bar.innerHTML = `<div><b>${esc((S.data.meta || {}).name || '訓練')}</b><small>${ROLES[me.role]}${me.role === 'field' ? '　' + esc(me.unit) : me.role === 'hosp' ? '　' + esc((hosp(me.hid) || {}).name || '') : ''}</small></div><button class="sync s-${S.state} ${S.bad || S.storageError ? 'bad' : ''}" data-a="tab" data-v="set">${syncText()}</button>`;
+    nav.innerHTML = (me.role === 'field' ? [['tag', 'タッグ']] : me.role === 'hosp' ? [['inc', '受入']] : []).concat([['pat', '負傷者'], ['hos', '病院']], me.role === 'hosp' ? [] : [['tr', '搬送']], [ ['con', '連絡先'], ['set', '設定']]).map(([k, l]) => `<button data-a="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${l}</button>`).join('');
     const keep = {}; M.querySelectorAll('[data-keep]').forEach(e => { keep[e.dataset.keep] = e.scrollLeft; });
     if (remote && document.activeElement.id === 'q') { $('#tiles').innerHTML = tiles(); $('#plist').innerHTML = plist(); } // 検索の入力中は欄を作り直さない
     else {
@@ -967,9 +1060,9 @@
   }
   S.on(() => {
     if (me && me.role !== 'field') { // 新着・区分変更を知らせる
-      const now = T.living(S.data);
-      if (known) now.forEach(p => { const k = known[p.id], n = tagNo(p); if (!k) toast(`新規 ${n}　${N(p.cat)}`); else if (k.c !== p.cat) toast(`区分変更 ${k.n === n ? n : k.n + ' → ' + n}　${N(k.c)}→ ${N(p.cat)}`); else if (k.n !== n) toast(`番号更新 ${k.n} → ${n}`); });
-      if (S.state === 'local' || S.lastSync) known = Object.fromEntries(now.map(p => [p.id, { c: p.cat, n: tagNo(p) }]));
+      const now = T.living(S.data).filter(p => me.role !== 'hosp' || (p.tr && p.tr.hospitalId === me.hid));
+      if (known) now.forEach(p => { const k = known[p.id], n = tagNo(p); if (!k) toast(`${me.role === 'hosp' ? '搬送予定' : '新規'} ${n}　${N(p.cat)}`); else if (k.c !== p.cat) toast(`区分変更 ${k.n === n ? n : k.n + ' → ' + n}　${N(k.c)}→ ${N(p.cat)}`); else if (k.n !== n) toast(`番号更新 ${k.n} → ${n}`); else if (k.s !== (p.tr || {}).status && ['moving', 'arrived'].includes((p.tr || {}).status)) toast(`${p.tr.status === 'moving' ? '搬送開始' : '病院到着'}　${vName(p)}　${n}`); });
+      if (S.state === 'local' || S.lastSync) known = Object.fromEntries(now.map(p => [p.id, { c: p.cat, n: tagNo(p), s: (p.tr || {}).status }]));
     }
     schedule();
   });
@@ -991,7 +1084,7 @@
     async void(d) { const p = patient(d.id); if (p.voided || await ask(`${tagNo(p)} を誤登録として取り消しますか？\n一覧と集計から外れます。同じ番号を開けば戻せます。`, '取り消す')) S.update({ [`patients/${d.id}/voided`]: p.voided ? null : true }); },
     mic: micTap,
     optPick: d => sh.optPick(Number(d.i)), optClear: () => sh.pick(''), saveInp: () => sh.save(),
-    quick(d) { $('#inp').value = d.v; sh.save(); }, sym: d => sh.add(d.v),
+    key: d => sh.key(d.v), quick(d) { $('#inp').value = d.v; sh.save(); }, sym: d => sh.add(d.v),
     stBand: d => sh.band(d.v), stBack: () => sh.back1(), stDone: () => sh.finish(true), stTag: () => sh.finish(false),
     patChk: d => sh.chk(d.k, Number(d.i)), patTog: d => sh.tog(d.k, d.v === 'true'), patJcs: d => sh.jcs(d.v), patPick: d => sh.pick(d.c),
     fOpt: d => sh.fopt(d.k, d.v), fStep: d => sh.step(d.k, Number(d.d)), fDel: () => sh.del(),
@@ -1001,12 +1094,17 @@
     sel(d, e) { e.target.checked ? ui.sel.add(d.id) : ui.sel.delete(d.id); render(); },
     up: d => move(d.id, -1), down: d => move(d.id, 1),
     async auto() { const a = undecided(); if (a.some(p => ordOf(p) < 1e9) && !await ask('いまの搬送順位を、赤→黄→緑・判定の早い順に付け直しますか？', '付け直す')) return; putOrder(a.sort(byPrio), true); },
+    myHosp(d) { me.hid = d.id || null; saveMe(); known = null; render(); scrollTo(0, 0); },
+    pdf: d => makePdf([patient(d.id)], '傷病者記録_' + tagNo(patient(d.id))), pdfList: () => makePdf(shown(), '傷病者記録'), pdfHosp: () => makePdf(sorted(T.living(S.data).filter(p => p.tr && p.tr.hospitalId === me.hid)), '傷病者記録_' + ((hosp(me.hid) || {}).name || '').replace(/[\\/:*?"<>|]/g, '')),
+    contact: d => contactSheet(d.id), loadContacts, rule: ruleSheet,
     step(d) { ui.step = d.v; render(); }, tell: d => tellSheet(d.ids), time: d => timeSheet(d.ids, d.s, d.fix), undo: d => undoDepart(d.ids), assignIds: d => assignSheet(d.ids.split(',')),
     here(d) { S.update({ [`vehicles/${d.id}/state`]: 'here', [`vehicles/${d.id}/arrivedAt`]: Date.now() }); toast('現場到着を記録しました'); },
     copyText: () => sh.copy(), shareText: () => sh.share(), hdet() { ui.hd = !ui.hd; drawSheet(); }, full() { ui.full = !ui.full; render(); },
+    hjoin() { openSheet({ title: '医療機関用のQR', body: () => `<div class="qr">${qrSvg(link('hosp'), 12)}</div><p>このQRで参加すると、閲覧とPDF出力だけの画面になります。</p>${btn('copyH', 'リンクをコピー')}<p class="warn">試験版には認証がないため、参加者を制限する強い仕組みではありません。架空の情報だけで使ってください。</p>` }); },
+    async copyH() { try { await navigator.clipboard.writeText(link('hosp')); toast('コピーしました'); } catch (e) { await ask(link('hosp'), '閉じる', '戻る'); } },
     async copy() { try { await navigator.clipboard.writeText(link()); toast('コピーしました'); } catch (e) { await ask(link(), '閉じる', '戻る'); } },
     sync() { S.sync(); PH.flush(); toast('同期しています'); }, retry: () => S.retryBad(), sample,
-    async reset() { if (await ask('負傷者・写真・病院・搬送部隊・医師の記録を、参加者全員の画面から消します。元に戻せません。', 'すべて消す')) { S.update({ patients: null, hospitals: null, vehicles: null, doctors: null }); PH.forget(me.room, true); toast('消しました'); } },
+    async reset() { if (await ask('負傷者・写真・病院・部隊・連絡先の記録を、参加者全員の画面から消します。元に戻せません。', 'すべて消す')) { S.update({ patients: null, hospitals: null, vehicles: null, doctors: null, contacts: null }); PH.forget(me.room, true); toast('消しました'); } },
     async leave() {
       const n = S.pending + S.bad + Object.keys(drafts).length + await PH.unsent();
       if (!await ask(`この災害から抜けますか？${n ? `\n未送信・記入中の記録が${n}件あり、失われます。` : ''}${me.db ? '' : '\n端末内だけの記録なので、すべて消えます。'}`, '抜ける')) return;
@@ -1054,7 +1152,7 @@
   me = me || ls.get('tri:me', null);
   if (ROOM.test(r) && (!me || me.room !== r)) {
     const db = h.get('db') || CFG.dbUrl || ''; if (me) Object.assign(setup, prof());
-    Object.assign(setup, { mode: 'join', room: r, db: validDb(db) ? db : '' }); me = null;
+    Object.assign(setup, { mode: 'join', room: r, db: validDb(db) ? db : '' }, h.get('as') === 'hosp' ? { role: 'hosp', lock: true } : {}); me = null;
   }
   history.replaceState(null, '', location.pathname + location.search); history.pushState({ tri: 1 }, '');
   if (me && me.room) begin(); else { me = null; render(); }
