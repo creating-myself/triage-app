@@ -301,7 +301,42 @@
     return m;
   }
 
+  /* ---- 搬送の目標時間 ----
+   * 最初の判定から数える（再トリアージで振り出しに戻さない）。end: hosp=搬送先の決定まで / depart=搬送開始まで */
+  function goalRule(x) {
+    const o = x || {}, m = capNum(o.min);
+    return { min: m >= 5 && m <= 600 ? m : 30, end: o.end === 'hosp' ? 'hosp' : 'depart', cats: ['1', '12', '123'].includes(String(o.cats)) ? String(o.cats) : '1' };
+  }
+  function goalState(p, rule, now) { // 対象外は null
+    const g = goalRule(rule), t = p.tr || {}, first = byEntry(p).filter(r => r.cat)[0], cat = catOf(p);
+    if (!first || cat === null || p.voided || !g.cats.includes(cat)) return null;
+    const left = t.status === 'moving' || t.status === 'arrived', done = left || (g.end === 'hosp' && !!(t.hospitalId || p.hospitalText));
+    const to = !done ? now : (g.end === 'hosp' && t.hospAt) || t.departAt || null;
+    const min = to === null ? null : Math.max(0, Math.floor((to - first.at) / 60000));
+    return { done, min, at: first.at, over: min !== null && min >= g.min, soon: min !== null && !done && min < g.min && min >= g.min - Math.min(10, g.min / 2) };
+  }
+
+  /* ---- 検索・CSV ---- */
+  const norm = v => String(v === null || v === undefined ? '' : v).normalize('NFKC').toLowerCase().replace(/[\u3041-\u3096]/g, c => String.fromCharCode(c.charCodeAt(0) + 96)).replace(/[\s\-‐－―()（）・]/g, '');
+  const hit = (q, vals) => String(q || '').normalize('NFKC').split(/\s+/).filter(Boolean).every(w => vals.some(v => norm(v).includes(norm(w))));
+  function parseCsv(text) {
+    const out = [[]]; let cur = '', q = false; const s = String(text).replace(/^\ufeff/, '');
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (q) { if (c === '"') { if (s[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+      else if (c === '"' && !cur) q = true;
+      else if (c === ',') { out[out.length - 1].push(cur); cur = ''; }
+      else if (c === '\n') { out[out.length - 1].push(cur); cur = ''; out.push([]); }
+      else if (c !== '\r') cur += c;
+    }
+    out[out.length - 1].push(cur);
+    return out.map(r => r.map(x => x.trim().replace(/^'(?=[=+\-@])/, ''))).filter(r => r.some(Boolean));
+  }
+  // Excelで開くと消える電話番号の先頭の0を補う
+  const fixTel = t => { const n = String(t || '').normalize('NFKC').trim(); return /^[1-9]\d{8,9}$/.test(n) ? '0' + n : n; };
+
   const api = {
+    goalRule, goalState, hit, norm, parseCsv, fixTel,
     AMB, ambRule, ambCheck, vehicleMix,
     CRITERIA, CATS, CAT_KEYS, JCS, PAT_ANATOMY, PAT_MECHANISM, PAT_VULNERABLE, CAP_KEY,
     num, capNum, evalStart, evalPat, patFindings, vitalsText, roundsOf, byEntry, catOf, validCat, splitTags, bandState, needsBand, trend, elapsed,

@@ -83,7 +83,7 @@
     const cs = ['0', '1', '2', '3'].filter(c => r.cat && Number(c) <= Number(r.cat)); cs.forEach(c => { d.rect(X, d.y, TW, 44, COL[c][0], 2); d.text(SYM[c], W / 2, d.y + 34, 32, { b: 1, c: COL[c][1], a: 'center' }); d.y += 44; });
     d.rect(X, y0, TW, d.y - y0, null, 4);
     // 搬送
-    d.h2('搬送'); [`搬送先：${r.hospital || '未定'}　　搬送部隊：${r.carrier || '未定'}　　状況：${r.status}`, [['伝達', r.told], ['搬送開始', r.depart], ['病院到着', r.arrive]].filter(x => x[1]).map(x => `${x[0]} ${x[1]}`).join('　　')].filter(Boolean).forEach(t => d.wrap(t, TW, 26).forEach(l => { d.text(l, M, d.y + 26, 24); d.y += 36; }));
+    d.h2('搬送'); [`搬送先：${r.hospital || '未定'}　　搬送部隊：${r.carrier || '未定'}　　状況：${r.status}`, [['搬送先決定', r.decided], ['伝達', r.told], ['搬送開始', r.depart], ['病院到着', r.arrive]].filter(x => x[1]).map(x => `${x[0]} ${x[1]}`).join('　　')].filter(Boolean).forEach(t => d.wrap(t, TW, 26).forEach(l => { d.text(l, M, d.y + 26, 24); d.y += 36; }));
 
     // 裏面
     d.page(`${r.no}　裏`); if (r.cat) d.chip(r.cat, M, d.y, 96, 42); d.text(`${r.no}　${[r.name, r.ageT, r.sexT].filter(Boolean).join('・')}`, M + 112, d.y + 32, 30, { b: 1 }); d.y += 50;
