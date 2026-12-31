@@ -176,3 +176,5 @@ main:has(>.dock){padding-bottom:150px}html{scroll-padding:80px 0 160px}
 @media(max-width:480px){#cq{flex:1 1 100%}}
 .drop{display:block;border:2px dashed #7f9db5;border-radius:10px;background:#f5f9fc;padding:12px;text-align:center;margin:0 0 12px;cursor:pointer}.drop b{display:block;color:var(--act)}.drop span{font-size:.85rem;color:var(--mut)}.dragging .drop{background:#d9eafa;border-color:var(--act);border-style:solid}
 .imp{list-style:none;margin:0;padding:0}.imp li{display:flex;align-items:center;gap:8px;padding:7px 2px;border-bottom:1px solid #e2e8eb}.imp b{flex:1;min-width:0;overflow-wrap:anywhere}.imp small{color:var(--mut)}.imp i{font-style:normal;font-size:.78rem;font-weight:700;color:var(--mut);white-space:nowrap}.imp .a{color:#07562a}.imp .c{color:#8a5a00}
+a.btn.mail{display:flex;align-items:center;justify-content:center;text-decoration:none;color:#fff}.qr.big svg,.qr.big img{width:min(78vw,320px);height:auto}.trip.mine .btn+.btn{margin-top:8px}
+.qr.big{width:fit-content;max-width:100%;margin:0 auto}
