@@ -708,7 +708,7 @@
     const cap = (h, c) => T.capNum(h[T.CAP_KEY[c]]), use = (h, c) => (load[h.id] || {})[c] || 0, rem = (h, c) => T.remaining(h, load[h.id], c);
     const tot = (c, f) => hs.reduce((s, h) => s + (h.status === 'closed' ? 0 : f(h, c)), 0);
     const th = l => `<th scope="col" rowspan="2">${l}</th>`;
-    return `<h1>医療機関情報一覧表</h1>${ed ? btn('hosp', '＋ 病院を追加', 'pri') + (missing('h').length ? ` <button class="chip" data-a="fromMaster" data-t="h">事前登録から追加（${missing('h').length}件）</button>` : '') : '<p class="mut">病院情報は指揮本部・司令課が入力します。</p>'}${ed ? dropBox() : ''}
+    return `<h1>医療機関情報一覧表</h1>${ed ? btn('hosp', '＋ 病院を追加', 'pri') + (missing('h').length ? ` <button class="chip" data-a="fromMaster" data-t="h">事前登録から追加（${missing('h').length}件）</button>` : '') : '<p class="mut">病院情報は指揮本部・司令課が入力します。</p>'}${ed && me.db ? `<p>${btn('hjoin', '医療機関用のQR')}</p>` : ''}${ed ? dropBox() : ''}
       ${hs.length ? `<div class="h2r"><p class="mut">数字は受け入れの<b>空き</b>（受入可 − 割当）です。</p><button class="chip ${ui.full ? 'sel' : ''}" aria-pressed="${!!ui.full}" data-a="full">全項目を表示</button></div>` : ''}
       ${hs.length && !ui.full ? `<div class="twrap"><table class="grid hs"><thead><tr><th scope="col">病院名</th>${KS.map(c => `<th scope="col" class="hc c${c}">${T.CATS[c].color}</th>`).join('')}<th scope="col">所要</th><th></th></tr></thead><tbody>${hs.map(h => `<tr class="${h.status === 'closed' ? 'off' : ''}" data-a="${ed ? 'hosp' : 'hinfo'}" ${did(h.id)}><th scope="row">${esc(h.name)}${h.status === 'open' ? '' : `<br><span class="st ${esc(h.status)}">${HST[h.status] || HST.check}</span>`}</th>${KS.map(c => `<td class="rem ${rem(h, c) < 0 ? 'over' : ''}">${rem(h, c)}</td>`).join('')}<td>${h.eta ? esc(h.eta) + '分' : ''}</td><td><button class="chip dt">${ed ? '詳細・変更' : '詳細'}</button></td></tr>`).join('')}</tbody><tfoot><tr><th scope="row">合計</th>${KS.map(c => `<td class="rem">${tot(c, (h, k) => Math.max(0, rem(h, k)))}</td>`).join('')}<td colspan="2"></td></tr></tfoot></table></div>` : ''}
       ${hs.length && ui.full ? `<div class="twrap" data-keep="ht"><table class="grid hos"><thead><tr>${th('病院名')}${th('受入')}${KS.map(c => `<th scope="colgroup" colspan="3" class="hc c${c}">${T.CATS[c].sym} ${T.CATS[c].color}</th>`).join('')}${['所要', 'ヘリ', '派遣可能医師', '電話', '備考', '更新'].map(th).join('')}</tr>
@@ -882,15 +882,91 @@
   /* ---------- 医療機関の画面 ---------- */
   function viewIncoming() {
     const h = hosp(me.hid);
-    if (!h) { const hs = list(S.data.hospitals).sort((a, b) => String(a.name).localeCompare(b.name, 'ja')); return `<h1>自院を選んでください</h1>${hs.length ? `<div class="picks">${hs.map(x => `<button class="pick" data-a="myHosp" ${did(x.id)}><b>${esc(x.name)}</b></button>`).join('')}</div>` : '<p class="empty">病院がまだ登録されていません。</p>'}<p class="hint">一覧にないときは、司令課か指揮本部に登録を依頼してください。登録されると、ここに出ます。</p>`; }
+    if (!h) return `<h1>受入</h1><p class="empty">${S.state === 'connecting' ? '読み込んでいます…' : S.state === 'offline' ? '通信できません。つながると表示します。' : '表示できる情報がありません。'}</p><p class="hint">しばらく待っても変わらないときは、共有が終わったか、QRが作り直されています。司令課か指揮本部に確かめてください。</p>`;
     const ps = T.living(S.data).filter(p => p.tr && p.tr.hospitalId === me.hid), st = k => sorted(ps.filter(p => (p.tr.status || 'wait') === k)), n = (a, c) => a.filter(p => p.cat === c).length;
     const eta = p => h.eta && p.tr.departAt ? hm(Number(p.tr.departAt) + Number(h.eta) * 60000) : '';
     const item = p => `<div class="trow">${pline(p, `<small class="inf">${esc(p.tr.status === 'arrived' ? `${hm(p.tr.arriveAt)} 到着` : p.tr.status === 'moving' ? `${hm(p.tr.departAt)} 搬送開始${eta(p) ? `・到着見込み ${eta(p)}` : ''}` : '出発前（変更の可能性あり）')}${vName(p) ? '　' + esc(vName(p)) : ''}</small>`)}<button class="chip pdf" data-a="pdf" ${did(p.id)}>PDF</button></div>`;
     const sec = (l, k, none) => { const a = st(k); return `<h2>${l}（${a.length}名）</h2>${a.map(item).join('') || `<p class="empty">${none}</p>`}`; };
     return `<h1>${esc(h.name)} への搬送</h1><table class="sum"><thead><tr><th></th><th scope="col">搬送予定</th><th scope="col">搬送中</th><th scope="col">到着</th><th scope="col">受入可</th></tr></thead><tbody>${['1', '2', '3'].map(c => `<tr><th scope="row">${catChip(c)}</th><td>${n(st('wait'), c)}</td><td class="big">${n(st('moving'), c)}</td><td>${n(st('arrived'), c)}</td><td>${T.capNum(h[T.CAP_KEY[c]])}</td></tr>`).join('')}</tbody></table>
-      <div class="tools">${ps.length ? btn('pdfHosp', `${ps.length}名をまとめてPDF`, 'pri') : ''}<button class="chip" data-a="myHosp" data-id="">病院を選び直す</button></div>
-      ${sec('搬送中', 'moving', '搬送中の傷病者はいません。')}${sec('搬送予定', 'wait', '搬送予定の傷病者はいません。')}${st('arrived').length ? sec('到着', 'arrived', '') : ''}`;
+      <div class="tools">${ps.length ? btn('pdfHosp', `${ps.length}名をまとめてPDF`, 'pri') : ''}</div>
+      ${sec('搬送中', 'moving', '搬送中の傷病者はいません。')}${sec('搬送予定', 'wait', '搬送予定の傷病者はいません。')}${st('arrived').length ? sec('到着', 'arrived', '') : ''}${sumBox()}`;
   }
+  function sumBox() { // 災害の規模。人数だけが届く
+    const s = S.data.sum || {}, r = c => s['c' + c] || {}, KS = ['1', '2', '3', '0'];
+    return `<h2>災害全体の人数</h2><table class="sum"><thead><tr><th></th><th scope="col">総数</th><th scope="col">未搬送</th></tr></thead><tbody>${KS.map(c => `<tr><th scope="row">${catChip(c)}</th><td>${T.capNum(r(c).n)}</td><td>${c === '0' ? '―' : T.capNum(r(c).w)}</td></tr>`).join('')}</tbody></table><p class="hint">人数だけです。ほかの病院へ運ばれる人の情報は、このスマホには届きません。</p>`;
+  }
+
+  /* ---------- 医療機関への共有 ----------
+   * 病院ごとに、災害コードとは別の専用コード（hlink/病院ID）を作り、その病院へ運ぶ人の写しだけを rooms/専用コード に置く。
+   * 病院には専用コードしか渡さないので、ほかの人の情報は病院の端末に届かない。写すのは指揮本部・司令課の端末と、変更した隊員の端末。 */
+  const links = () => S.data.hlink || {}, mir = {}, mq = new Set(); let mt = null;
+  function project(hid) {
+    const h = hosp(hid); if (!h) return null; const all = T.living(S.data), o = { meta: { view: 'hosp', hid, name: (S.data.meta || {}).name || '訓練' }, hospitals: { [hid]: h }, patients: {}, vehicles: {}, sum: {} };
+    ['0', '1', '2', '3'].forEach(c => { const x = all.filter(p => p.cat === c); o.sum['c' + c] = { n: x.length, w: x.filter(p => !['moving', 'arrived'].includes((p.tr || {}).status)).length }; });
+    all.filter(p => p.tr && p.tr.hospitalId === hid).forEach(p => { o.patients[p.id] = S.data.patients[p.id]; const v = veh(p.tr.vehicleId); if (v) o.vehicles[p.tr.vehicleId] = { name: v.name, kind: v.kind || '' }; });
+    return o;
+  }
+  const leaves = (o, p = '', out = {}) => { Object.entries(o || {}).forEach(([k, v]) => { if (v && typeof v === 'object') leaves(v, p + k + '/', out); else if (v !== null && v !== undefined) out[p + k] = v; }); return out; };
+  function mirror(hid, force) { // 専用の場所を今の内容にそろえる。成功で true
+    const tok = links()[hid]; if (!tok || !ROOM.test(tok) || tok === me.room) return Promise.resolve(true); if (S.state !== 'online') return Promise.resolve(false);
+    const m = mir[tok] || (mir[tok] = {}), room = S.room, db = S.db, ru = `${db}/rooms/${tok}.json`, pu = id => `${db}/photos/${tok}${id ? '/' + id : ''}.json`;
+    if (m.busy) { m.again = true; return m.busy; }
+    const want = project(hid), key = JSON.stringify(want); if (!force && m.ok === key) return Promise.resolve(true);
+    const call = async (u, method, body) => { if (S.room !== room) throw new Error('left'); const c = new AbortController(), t = setTimeout(() => c.abort(), 20000); try { const r = await fetch(u, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, cache: 'no-store', signal: c.signal }); if (!r.ok) throw new Error(String(r.status)); return r; } finally { clearTimeout(t); } };
+    m.busy = (async () => {
+      try {
+        const have = await (await call(ru, 'GET')).json() || {}, pc = have.pc || {};
+        if (!want) { // 病院が消された・記録を全消去した
+          await call(pu(), 'DELETE'); if (Object.keys(have).length) await call(ru + '?print=silent', 'PATCH', Object.fromEntries(Object.keys(have).map(k => [k, null])));
+          if (links()[hid] === tok) S.update({ [`hlink/${hid}`]: null }); return true;
+        }
+        delete have.pc; const w = leaves(want), o = leaves(have), patch = {};
+        Object.keys(w).forEach(k => { if (w[k] !== o[k]) patch[k] = w[k]; });
+        const add = Object.keys(patch); Object.keys(o).forEach(k => { if (!(k in w) && !add.some(x => x.startsWith(k + '/') || k.startsWith(x + '/'))) patch[k] = null; });
+        if (Object.keys(patch).length) await call(ru + '?print=silent', 'PATCH', patch);
+        const ids = new Set(Object.values(want.patients).flatMap(p => photosOf(p).map(x => x.id))); let miss = 0;
+        for (const id of Object.keys(pc)) if (!ids.has(id)) { await call(pu(id), 'DELETE'); await call(ru + '?print=silent', 'PATCH', { [`pc/${id}`]: null }); }
+        for (const id of ids) if (!pc[id]) { const d = await PH.get(id); if (!d) { miss++; continue; } await call(pu(id) + '?print=silent', 'PUT', d); await call(ru + '?print=silent', 'PATCH', { [`pc/${id}`]: 1 }); }
+        m.ok = miss ? null : key; return !miss;
+      } catch (e) { m.ok = null; return false; } finally { m.busy = null; if (m.again) { m.again = false; mirrorSoon([hid]); } }
+    })();
+    return m.busy;
+  }
+  function mirrorSoon(hids, ms = 600) {
+    hids.forEach(x => { if (links()[x]) mq.add(x); }); if (!mq.size || mt) return;
+    mt = setTimeout(async () => { mt = null; if (!me || me.role === 'hosp') return mq.clear(); const a = [...mq]; mq.clear(); const ng = []; for (const x of a) if (!await mirror(x)) ng.push(x); if (ng.length) mirrorSoon(ng, 6000); }, ms);
+  }
+  const up0 = S.update; S.update = patch => { // 隊員の端末は、自分が変えた人の搬送先だけを写す
+    const f = () => me && me.role === 'field' ? Object.keys(patch).map(k => (/^patients\/([^/]+)/.exec(k) || [])[1]).filter(Boolean).map(id => ((reg(id) || {}).tr || {}).hospitalId).filter(Boolean) : [], b = f(); up0(patch); mirrorSoon([...new Set(b.concat(f()))]);
+  };
+  setInterval(() => { if (me && can.transport() && S.state === 'online') Object.keys(links()).forEach(x => mirror(x, true)); }, 60000); // 取りこぼしを直す
+  function hqrList() {
+    const hs = list(S.data.hospitals).sort((x, y) => String(x.name).localeCompare(y.name, 'ja'));
+    openSheet({ title: '医療機関用のQR', body: () => `<p>QRは<b>病院ごとに違います</b>。渡す病院を選んでください。</p>${hs.length ? `<div class="picks">${hs.map(h => `<button class="pick" data-a="hqr" ${did(h.id)}><b>${esc(h.name)}</b><i>${links()[h.id] ? '作成済み' : 'まだ作っていません'}</i></button>`).join('')}</div>` : '<p class="empty">先に「病院」の画面で病院を登録してください。</p>'}` });
+  }
+  function hqr(hid) {
+    const h = hosp(hid); if (!h) return; if (!links()[hid]) { S.update({ [`hlink/${hid}`]: makeCode() }); mirrorSoon([hid], 50); }
+    const u = link(links()[hid]);
+    openSheet({ title: `${h.name} 専用のQR`, body: () => `<div class="qr">${qrSvg(u, 12)}</div><p><b>${esc(h.name)} だけに渡してください。</b>この病院へ運ぶ人の情報と、災害全体の人数だけが届きます。</p>${btn('copyH', 'リンクをコピー', '', did(hid))} ${btn('hqrNew', 'QRを作り直す', '', did(hid))}<p class="hint">間違った相手に渡したときは、作り直すと前のQRは使えなくなります。</p><p class="warn">ログインがないため、QRやリンクを知った人は誰でも見られます。架空の情報だけで使ってください。</p>` });
+  }
+  async function hqrNew(hid) {
+    if (!await ask('前のQRで見ている人は、見られなくなります。新しいQRを病院に渡し直してください。', '作り直す')) return; const old = links()[hid];
+    if (S.state !== 'online') return toast('圏外では作り直せません');
+    S.update({ [`hlink/${hid}`]: makeCode(), [`hold/${old}`]: Date.now() }); await wipeOld(); mirrorSoon([hid], 50); hqr(hid);
+    toast((S.data.hold || {})[old] ? '前のQRの停止に失敗しました。つながると自動でやり直します' : '前のQRを使えなくしました');
+  }
+  async function wipeOld() { // 使わなくなった専用の場所を消す
+    for (const tok of Object.keys(S.data.hold || {})) {
+      if (!ROOM.test(tok) || tok === me.room) continue; if (mir[tok] && mir[tok].busy) await mir[tok].busy;
+      try {
+        const ru = `${S.db}/rooms/${tok}.json`, g = await fetch(ru, { cache: 'no-store' }); if (!g.ok) throw new Error('x'); const d = await g.json() || {}, p = await fetch(`${S.db}/photos/${tok}.json`, { method: 'DELETE' }); if (!p.ok) throw new Error('x');
+        if (Object.keys(d).length) { const r = await fetch(ru + '?print=silent', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(Object.keys(d).map(k => [k, null]))) }); if (!r.ok) throw new Error('x'); }
+        if (Date.now() - S.data.hold[tok] > 90000) S.update({ [`hold/${tok}`]: null }); else delete S.data.hold[tok];
+      } catch (e) { /* 次の機会に消す */ }
+    }
+  }
+  setInterval(() => { if (me && can.transport() && S.state === 'online' && S.data.hold) wipeOld(); }, 45000);
+
 
   /* ---------- PDF出力 ---------- */
   function recordOf(p) {
@@ -1039,11 +1115,12 @@
     list(S.data.hospitals).forEach(h => put('h', { name: h.name, kana: h.kana || '', tel: h.tel || '', heli: h.heli || '', note: h.note || '' })); list(S.data.contacts).forEach(c => put('c', { name: c.name, kana: c.kana || '', tel: c.tel, kind: c.kind, person: c.person || '', note: c.note || '' }));
     if (!n) return toast('病院も連絡先も、まだ登録されていません'); if (setMaster(m)) { render(); toast(`${n}件をこの端末の事前登録に保存しました`); }
   }
-  const link = as => { const q = new URLSearchParams({ r: me.room }); if (me.db && me.db !== (CFG.dbUrl || '')) q.set('db', me.db); if (as) q.set('as', as); return location.protocol === 'file:' ? '' : `${location.origin}${location.pathname}#${q}`; };
+  const link = tok => { const q = new URLSearchParams(tok ? { h: tok } : { r: me.room }); if (me.db && me.db !== (CFG.dbUrl || '')) q.set('db', me.db); return location.protocol === 'file:' ? '' : `${location.origin}${location.pathname}#${q}`; };
   function viewSettings() {
     const card = (h, b) => `<section class="card"><h3>${h}</h3>${b}</section>`;
+    if (me.role === 'hosp') return `<h1>設定</h1><div class="split"><div>${card('同じ病院のほかの端末で見る', `<div class="qr">${qrSvg(link(me.room), 12)}</div>${btn('copyH', 'リンクをコピー')}<p class="hint">この病院専用です。病院の外の人には渡さないでください。</p>`)}</div><div>${card('同期', `<p>${syncText()}</p>${btn('sync', 'いま同期する')}`)}${card('終了', `<p>${btn('leave', 'この災害から抜ける')}</p><p class="hint">抜けると、この端末に残った記録も消えます。</p>`)}</div></div>`;
     return `<h1>設定</h1><div class="split"><div>
-      ${card('ほかのスマホを参加させる', me.db ? `${link() ? `<div class="qr">${qrSvg(link(), 12)}</div>` : ''}<p class="mut">災害コード</p><p class="code">${esc(me.room)}</p>${btn('copy', '参加用リンクをコピー')} ${me.role === 'hosp' ? '' : btn('hjoin', '医療機関用のQR')}<p class="hint">このリンクを知っている人は全員、記録を見て書き換えられます。</p>` : '<p>いまは<b>この端末の中だけ</b>で動いています。同じブラウザの別タブとは共有されます。</p><p>複数のスマホで共有するには、同期先（Firebase など）を設定してください。手順は README にあります。設定してから災害を新しく作ると、<b>災害コードと参加用QRがここに表示されます</b>。</p>')}
+      ${card('ほかのスマホを参加させる', me.db ? `${link() ? `<div class="qr">${qrSvg(link(), 12)}</div>` : ''}<p class="mut">災害コード</p><p class="code">${esc(me.room)}</p>${btn('copy', '参加用リンクをコピー')} ${can.hospital() ? btn('hjoin', '医療機関用のQR') : ''}<p class="hint">このリンクを知っている人は全員、記録を見て書き換えられます。<b>医療機関には渡さず、「医療機関用のQR」を使ってください。</b></p>` : '<p>いまは<b>この端末の中だけ</b>で動いています。同じブラウザの別タブとは共有されます。</p><p>複数のスマホで共有するには、同期先（Firebase など）を設定してください。手順は README にあります。設定してから災害を新しく作ると、<b>災害コードと参加用QRがここに表示されます</b>。</p>')}
       ${card('QRカード', `<p>負傷者に付けるカードを印刷します（A4に6枚）。前回の続きの番号が入ります。同じ番号を2枚作らないようにしてください。</p>${btn('bands', 'カードを印刷する')}`)}
       </div><div>${card('自分の情報', `<dl class="kv"><dt>役割</dt><dd>${ROLES[me.role]}</dd><dt>部隊名</dt><dd>${esc(me.unit)}</dd><dt>実施隊名</dt><dd>${esc(me.org)}</dd><dt>氏名</dt><dd>${esc(me.name)}</dd><dt>資格</dt><dd>${esc(me.qual)}</dd></dl>${btn('profile', '変更する')}`)}
       ${card('同期', `<p>${syncText()}</p><p class="mut brk">${esc(me.db || '同期先なし')}</p>${me.db ? btn('sync', 'いま同期する') : ''}${S.bad ? btn('retry', `送れなかった${S.bad}件を再送`) : ''}`)}
@@ -1063,10 +1140,10 @@
   function viewSetup() {
     const s = setup, f = (k, l, ph, extra = '') => `<label class="fld">${l}<input data-s="${k}" value="${esc(s[k])}" placeholder="${esc(ph)}" autocomplete="off" ${extra}></label>`;
     const seg = (a, k, arr, cls) => `<div class="opts ${cls}">${arr.map(([v, l]) => `<button class="opt ${s[k] === v ? 'sel' : ''}" aria-pressed="${s[k] === v}" data-a="${a}" data-v="${v}">${l}</button>`).join('')}</div>`;
-    return `<div class="setup"><h1>トリアージ</h1><fieldset><legend>役割</legend>${s.lock ? '<p>医療機関（閲覧とPDF出力）</p>' : seg('srole', 'role', Object.entries(ROLES), 'two')}</fieldset>
-      ${s.edit ? '' : `<fieldset><legend>災害</legend>${seg('smode', 'mode', [['new', '新しく作る'], ['join', 'コードで参加']], 'two')}${s.mode === 'new' ? f('rname', '災害名', '例 列車事故訓練') : f('room', '災害コード', 'XXXX-XXXX-XXXX', 'autocapitalize="characters"') + `<p class="hint">災害を作った人の「設定」画面にあります。そこのQRをスマホの標準カメラで読むと、入力せずに参加できます。${s.db ? '' : '<b>いまは同期先が未設定なので、コードを入れてもほかのスマホとは共有されません。</b>'}</p>`}</fieldset>`}
+    return `<div class="setup"><h1>トリアージ</h1>${ui.note ? `<p class="warn" role="alert">${esc(ui.note)}</p>` : ''}<fieldset><legend>役割</legend>${s.role === 'hosp' ? '<p><b>医療機関</b>（自院へ運ばれる人の閲覧とPDF出力）</p>' : seg('srole', 'role', Object.entries(ROLES).filter(([k]) => k !== 'hosp'), 'three') + '<p class="hint">医療機関の方は、司令課か指揮本部から受け取った、その病院専用のQRを読んでください。</p>'}</fieldset>
+      ${s.edit || s.role === 'hosp' ? '' : `<fieldset><legend>災害</legend>${seg('smode', 'mode', [['new', '新しく作る'], ['join', 'コードで参加']], 'two')}${s.mode === 'new' ? f('rname', '災害名', '例 列車事故訓練') : f('room', '災害コード', 'XXXX-XXXX-XXXX', 'autocapitalize="characters"') + `<p class="hint">災害を作った人の「設定」画面にあります。そこのQRをスマホの標準カメラで読むと、入力せずに参加できます。${s.db ? '' : '<b>いまは同期先が未設定なので、コードを入れてもほかのスマホとは共有されません。</b>'}</p>`}</fieldset>`}
       <fieldset><legend>自分の情報</legend>${s.role === 'field' ? seg('skind', 'kind', typeOpts, 'three') + f('base', '隊の名前', '例 横浜') + `<p class="hint" id="uprev">${unitPrev()}</p>` : ''}${f('name', '氏名', '例 訓練 一郎')}${s.role === 'field' ? seg('squal', 'qual', ['医師', '救急救命士', 'その他'].map(q => [q, q]), 'three') : ''}</fieldset>
-      ${s.edit ? '' : `<details ${s.db !== (CFG.dbUrl || '') ? 'open' : ''}><summary>同期先：${s.db ? esc(s.db) : 'この端末の中だけ（試し用）'}</summary>${f('db', '同期先のURL', 'https://…firebasedatabase.app', 'inputmode="url"')}<p class="hint">空のままなら1台だけで試せます。</p></details>`}
+      ${s.edit || s.role === 'hosp' ? '' : `<details ${s.db !== (CFG.dbUrl || '') ? 'open' : ''}><summary>同期先：${s.db ? esc(s.db) : 'この端末の中だけ（試し用）'}</summary>${f('db', '同期先のURL', 'https://…firebasedatabase.app', 'inputmode="url"')}<p class="hint">空のままなら1台だけで試せます。</p></details>`}
       <p class="err" id="serr" role="alert"></p>${btn('enter', s.edit ? '保存' : s.mode === 'new' ? '作って始める' : '参加する', 'pri big')}${s.edit ? '<button class="link" data-a="cancelProfile">やめる</button>' : s.lock ? '' : `<section class="card"><h3>病院・連絡先の事前登録</h3><p>${master().length ? `${master().length}件を登録済みです。「新しく作る」と自動で入ります。` : '災害の前に登録しておくと、「新しく作る」ときに自動で入ります。'}</p>${btn('master', '事前登録を開く')}</section>`}</div>`;
   }
   function unitPrev() { const u = makeUnit(setup.base, setup.kind); return u.unit ? `部隊名 <b>${esc(u.unit)}</b>　実施隊名 <b>${esc(u.org)}</b>` : '例：横浜＋救急隊 → 横浜A'; }
@@ -1080,7 +1157,7 @@
     const room = s.mode === 'new' ? makeCode() : dash(s.room.normalize('NFKC').toUpperCase().replace(/[^A-Z0-9]/g, '')), db = s.db.trim().replace(/\/+$/, '');
     if (!ROOM.test(room)) return err('災害コードは12文字です。');
     if (db && !validDb(db)) return err('同期先のURLは https:// で始まるものを入力してください。');
-    me = Object.assign({ room, db, place: '現場' }, prof); saveMe(); begin();
+    ui.note = ''; me = Object.assign({ room, db, place: '現場' }, prof, s.role === 'hosp' ? { iso: 1 } : {}); saveMe(); begin();
     if (s.mode === 'new') S.update(Object.assign({ 'meta/name': s.rname || '訓練', 'meta/createdAt': Date.now() }, masterPatch(master())));
   }
   const ROOM = /^[A-Z0-9]{4}(-[A-Z0-9]{4}){2}$/;
@@ -1240,7 +1317,7 @@
     bar.hidden = nav.hidden = false;
     bar.innerHTML = `<div><b>${esc((S.data.meta || {}).name || '訓練')}</b><small>${ROLES[me.role]}${me.role === 'field' ? '　' + esc(me.unit) : me.role === 'hosp' ? '　' + esc((hosp(me.hid) || {}).name || '') : ''}</small></div><button class="sync s-${S.state} ${S.bad || S.storageError ? 'bad' : ''}" data-a="tab" data-v="set">${syncText()}</button>`;
     const nReq = reqList().filter(r => r.st === 'new').length;
-    nav.innerHTML = (me.role === 'field' ? [['tag', 'タッグ']] : me.role === 'hosp' ? [['inc', '受入']] : []).concat([['pat', '負傷者'], ['hos', '病院']], me.role === 'hosp' ? [] : [['tr', '搬送']], [ ['con', '連絡先'], ['set', '設定']]).map(([k, l]) => `<button data-a="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${l}${k === 'tr' && can.transport() && nReq ? `<em class="badge" aria-label="医師要請${nReq}件">${nReq}</em>` : ''}</button>`).join('');
+    nav.innerHTML = (me.role === 'field' ? [['tag', 'タッグ']] : me.role === 'hosp' ? [['inc', '受入']] : []).concat(me.role === 'hosp' ? [] : [['pat', '負傷者'], ['hos', '病院'], ['tr', '搬送'], ['con', '連絡先']], [['set', '設定']]).map(([k, l]) => `<button data-a="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${l}${k === 'tr' && can.transport() && nReq ? `<em class="badge" aria-label="医師要請${nReq}件">${nReq}</em>` : ''}</button>`).join('');
     const keep = {}; M.querySelectorAll('[data-keep]').forEach(e => { keep[e.dataset.keep] = e.scrollLeft; });
     if (remote && document.activeElement.id === 'q') { $('#tiles').innerHTML = tiles(); $('#plist').innerHTML = plist(); }
     else if (remote && document.activeElement.id === 'cq') $('#clist').innerHTML = clist(); // 検索の入力中は欄を作り直さない
@@ -1254,14 +1331,24 @@
     M.classList.toggle('wide', !ui.pid && ui.tab !== 'tag');
     if (ui.torn && ui.pid === ui.torn.id && !sh) { const x = ui.torn; setTimeout(() => { if (ui.torn === x) { ui.torn = null; if (!sh) render(true); } }, 900); }
   }
+  const OLDQR = '医療機関用のQRは、病院ごとの専用QRに変わりました。司令課か指揮本部から、新しいQRを受け取ってください。';
   S.on(() => {
+    const mv = (S.data.meta || {}).view;
+    if (me && mv === 'hosp') { // 病院専用の場所：ほかの役割では開かない
+      if (me.hid !== S.data.meta.hid || me.role !== 'hosp') { me.role = 'hosp'; me.iso = 1; me.hid = S.data.meta.hid; ui.tab = 'inc'; known = null; saveMe(); }
+    } else if (me && me.role === 'hosp' && S.data.meta) return void setTimeout(() => dropOut(OLDQR), 0); // 災害全体のコードで入った医療機関は閉じる
+    if (me && can.transport()) mirrorSoon(Object.keys(links()));
+    if (me && me.role === 'hosp' && ui.pid && !patient(ui.pid)) { ui.pid = null; if (sh) closeSheet(); }
     if (me && me.role !== 'field') { // 新着・区分変更を知らせる
       const now = T.living(S.data).filter(p => me.role !== 'hosp' || (p.tr && p.tr.hospitalId === me.hid));
+      if (known && me.role === 'hosp') Object.keys(known).filter(id => !now.some(p => p.id === id)).forEach(id => toast(`搬送先が変わりました　${known[id].n}`));
       if (known) now.forEach(p => { const k = known[p.id], n = tagNo(p); if (!k) toast(`${me.role === 'hosp' ? '搬送予定' : '新規'} ${n}　${N(p.cat)}`); else if (k.c !== p.cat) toast(`区分変更 ${k.n === n ? n : k.n + ' → ' + n}　${N(k.c)}→ ${N(p.cat)}`); else if (k.n !== n) toast(`番号更新 ${k.n} → ${n}`); else if (k.s !== (p.tr || {}).status && ['moving', 'arrived'].includes((p.tr || {}).status)) toast(`${p.tr.status === 'moving' ? '搬送開始' : '病院到着'}　${vName(p)}　${n}`); });
       if (S.state === 'local' || S.lastSync) known = Object.fromEntries(now.map(p => [p.id, { c: p.cat, n: tagNo(p), s: (p.tr || {}).status }]));
     }
     reqAlert(); goalAlert(); schedule();
   });
+
+  function dropOut(note) { if (!me) return; const r = me.room; PH.forget(r); S.close(); S.forget(r); me = null; drafts = {}; Object.assign(setup, { role: 'field', mode: 'new', room: '', edit: false }); ui.note = note; ui.pid = null; try { sessionStorage.removeItem('tri:me'); localStorage.removeItem('tri:me'); } catch (e) { /* noop */ } if (sh) closeSheet(); render(); }
 
   /* ---------- 操作 ---------- */
   const A = {
@@ -1290,19 +1377,19 @@
     sel(d, e) { e.target.checked ? ui.sel.add(d.id) : ui.sel.delete(d.id); render(); },
     up: d => move(d.id, -1), down: d => move(d.id, 1),
     async auto() { const a = undecided(); if (a.some(p => ordOf(p) < 1e9) && !await ask('いまの搬送順位を、赤→黄→緑・判定の早い順に付け直しますか？', '付け直す')) return; putOrder(a.sort(byPrio), true); },
-    myHosp(d) { me.hid = d.id || null; saveMe(); known = null; render(); scrollTo(0, 0); },
     pdf: d => makePdf([patient(d.id)], '傷病者記録_' + tagNo(patient(d.id))), pdfList: () => makePdf(shown(), '傷病者記録'), pdfHosp: () => makePdf(sorted(T.living(S.data).filter(p => p.tr && p.tr.hospitalId === me.hid)), '傷病者記録_' + ((hosp(me.hid) || {}).name || '').replace(/[\\/:*?"<>|]/g, '')),
     contact: d => contactSheet(d.id), req: d => reqSheet(d.id), reqSt: d => reqSt(d.id, d.v), reqTeam: d => reqTeam(d.id), goal: goalSheet, flate() { ui.late = !ui.late; render(); },
     master() { ui.master = true; render(); scrollTo(0, 0); }, masterClose() { ui.master = false; render(); scrollTo(0, 0); }, mEdit: d => mEdit(d.id, d.t), mExport, toMaster, fromMaster: d => fromMaster(d.t), rule: ruleSheet,
     step(d) { ui.step = d.v; render(); }, tell: d => tellSheet(d.ids), time: d => timeSheet(d.ids, d.s, d.fix), undo: d => undoDepart(d.ids), assignIds: d => assignSheet(d.ids.split(',')),
     here(d) { S.update({ [`vehicles/${d.id}/state`]: 'here', [`vehicles/${d.id}/arrivedAt`]: Date.now() }); toast('現場到着を記録しました'); },
     copyText: () => sh.copy(), shareText: () => sh.share(), hdet() { ui.hd = !ui.hd; drawSheet(); }, full() { ui.full = !ui.full; render(); },
-    hjoin() { openSheet({ title: '医療機関用のQR', body: () => `<div class="qr">${qrSvg(link('hosp'), 12)}</div><p>このQRで参加すると、閲覧とPDF出力だけの画面になります。</p>${btn('copyH', 'リンクをコピー')}<p class="warn">試験版には認証がないため、参加者を制限する強い仕組みではありません。架空の情報だけで使ってください。</p>` }); },
-    async copyH() { try { await navigator.clipboard.writeText(link('hosp')); toast('コピーしました'); } catch (e) { await ask(link('hosp'), '閉じる', '戻る'); } },
+    hjoin: hqrList, hqr: d => hqr(d.id), hqrNew: d => hqrNew(d.id),
+    async copyH(d) { const u = link(d.id ? links()[d.id] : me.room); try { await navigator.clipboard.writeText(u); toast('コピーしました'); } catch (e) { await ask(u, '閉じる', '戻る'); } },
     async copy() { try { await navigator.clipboard.writeText(link()); toast('コピーしました'); } catch (e) { await ask(link(), '閉じる', '戻る'); } },
     sync() { S.sync(); PH.flush(); toast('同期しています'); }, retry: () => S.retryBad(), sample,
-    async reset() { if (await ask('負傷者・写真・病院・部隊・連絡先・医師要請の記録を、参加者全員の画面から消します。元に戻せません。', 'すべて消す')) { S.update({ patients: null, hospitals: null, vehicles: null, doctors: null, contacts: null, reqs: null }); PH.forget(me.room, true); toast('消しました'); } },
+    async reset() { if (await ask('負傷者・写真・病院・部隊・連絡先・医師要請の記録を、参加者全員の画面から消します。元に戻せません。', 'すべて消す')) { S.update({ patients: null, hospitals: null, vehicles: null, doctors: null, contacts: null, reqs: null }); PH.forget(me.room, true); const hs = Object.keys(links()); let ok = true; for (const x of hs) { if (mir[links()[x]] && mir[links()[x]].busy) await mir[links()[x]].busy; ok = await mirror(x, true) && ok; } await wipeOld(); toast(ok ? '消しました' : '消しました。病院へ共有した分は、つながると自動で消します。画面を開いたままにしてください'); if (!ok) mirrorSoon(hs, 5000); } },
     async leave() {
+      if (me.role !== 'hosp' && Object.keys(links()).some(x => !hosp(x)) && !await ask('病院へ共有した記録が、まだ消えていません。「同期済み」のまま少し待ってから抜けてください。', 'それでも抜ける')) return;
       const n = S.pending + S.bad + Object.keys(drafts).length + await PH.unsent();
       if (!await ask(`この災害から抜けますか？${n ? `\n未送信・記入中の記録が${n}件あり、失われます。` : ''}${me.db ? '' : '\n端末内だけの記録なので、すべて消えます。'}`, '抜ける')) return;
       const r = me.room; PH.forget(r); S.close(); S.forget(r); Object.assign(setup, prof(), { room: '', mode: 'new' });
@@ -1341,6 +1428,7 @@
     }
   });
   addEventListener('popstate', () => { // 端末の「戻る」
+    if (/^#(.*&)?[rh]=/.test(location.hash)) return location.reload(); // 開いているタブで参加用リンクを開いたとき
     if (sh) closeSheet(); else if (ui.master) A.masterClose(); else if (ui.pid) A.back(); else return history.back();
     history.pushState({ tri: 1 }, '');
   });
@@ -1350,12 +1438,14 @@
   setInterval(() => { if (me && !sh && !setup.edit && !document.hidden) render(true); }, 60000); // 経過時間の更新
 
   /* ---------- 起動 ---------- */
-  const h = new URLSearchParams(location.hash.slice(1)), r = (h.get('r') || '').toUpperCase();
+  const h = new URLSearchParams(location.hash.slice(1)), ht = (h.get('h') || '').toUpperCase(), r = ht || (h.get('r') || '').toUpperCase(), old = !ht && h.get('as') === 'hosp';
   try { me = JSON.parse(sessionStorage.getItem('tri:me')); } catch (e) { me = null; }
   me = me || ls.get('tri:me', null);
-  if (ROOM.test(r) && (!me || me.room !== r)) {
+  if (me && me.role === 'hosp' && !me.iso) { const x = me.room; PH.forget(x); S.forget(x); me = null; ui.note = OLDQR; try { sessionStorage.removeItem('tri:me'); localStorage.removeItem('tri:me'); } catch (e) { /* noop */ } } // 前の版で全員分を見ていた端末
+  if (old) { if (!me) ui.note = OLDQR; } // 前の版の医療機関用QR：災害コードが入っているので使わない
+  else if (ROOM.test(r) && (!me || me.room !== r)) {
     const db = h.get('db') || CFG.dbUrl || ''; if (me) Object.assign(setup, prof());
-    Object.assign(setup, { mode: 'join', room: r, db: validDb(db) ? db : '' }, h.get('as') === 'hosp' ? { role: 'hosp', lock: true } : {}); me = null;
+    Object.assign(setup, { mode: 'join', room: r, db: validDb(db) ? db : '' }, ht ? { role: 'hosp', lock: true } : setup.role === 'hosp' ? { role: 'field' } : {}); me = null;
   }
   history.replaceState(null, '', location.pathname + location.search); history.pushState({ tri: 1 }, '');
   if (me && me.room) begin(); else { me = null; render(); }
