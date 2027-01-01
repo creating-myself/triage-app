@@ -107,7 +107,7 @@
   const vmsg = t => { const e = $('#vmsg'); if (e) e.textContent = t; };
   function micLook(cls, text) { const m = $('.mic'); if (!m) return; m.classList.remove('wait', 'on', 'hear'); if (cls) m.classList.add(cls); m.querySelector('span').textContent = text || m.dataset.label; }
   function stopVoice() {
-    if (!vs) return; const v = vs; vs = null; clearTimeout(v.t1); clearTimeout(v.t2);
+    if (!vs) return; const v = vs; vs = null; clearTimeout(v.t1); clearTimeout(v.t2); clearTimeout(v.t3);
     if (v.r) { v.r.onstart = v.r.onaudiostart = v.r.onspeechstart = v.r.onresult = v.r.onend = v.r.onerror = null; try { v.r.abort(); } catch (e) { /* noop */ } }
     lastStop = Date.now(); micLook('');
   }
@@ -120,7 +120,9 @@
     const begin = () => {
       if (vs !== v) return; const r = v.r = new SR(); let alts = [], fin = false;
       r.lang = 'ja-JP'; r.interimResults = true; r.maxAlternatives = 5; r.continuous = false;
-      const ready = () => { if (vs !== v || v.ready) return; v.ready = true; clearTimeout(v.t1); micLook('on', 'お話しください'); if (navigator.vibrate) navigator.vibrate(40); v.t1 = setTimeout(() => { try { r.stop(); } catch (e) { /* noop */ } }, 12000); };
+      const ready = () => { if (vs !== v || v.ready) return; v.ready = true; clearTimeout(v.t1); micLook('on', 'お話しください'); if (navigator.vibrate) navigator.vibrate(40); v.t1 = setTimeout(v.halt, 12000); };
+      // 止める。スマホが「終わり」を返さないことがあるので、2秒待っても返らなければこちらで終える
+      v.halt = () => { if (vs !== v || v.t3) return; clearTimeout(v.t2); try { r.stop(); } catch (e) { /* noop */ } v.t3 = setTimeout(() => { v.hung = true; end(); }, 2000); };
       const done = () => { const a = alts; stopVoice(); if (sh && sh.voice) sh.voice(a[0], a); };
       v.ready = false; v.err = ''; micLook('wait', '準備中…まだ話さないでください');
       v.t1 = setTimeout(() => { if (vs === v && !v.ready) voiceFail('音声入力を開始できませんでした。もう一度押すか、キーボードのマイクを使ってください。'); }, 5000);
@@ -128,31 +130,36 @@
       r.onspeechstart = () => { ready(); micLook('hear', '聞いています'); };
       r.onresult = e => {
         const rs = Array.from(e.results), head = rs.slice(0, -1).map(x => x[0].transcript).join(''), last = rs[rs.length - 1];
-        alts = Array.from(last, x => (head + x.transcript).trim()).filter(Boolean); fin = !!last.isFinal; if (!alts.length) return;
-        vmsg(`「${alts[0]}」`); clearTimeout(v.t2);
+        const was = alts[0]; alts = Array.from(last, x => (head + x.transcript).trim()).filter(Boolean); fin = !!last.isFinal; if (!alts.length) return;
+        vmsg(`「${alts[0]}」`); if (alts[0] === was && !fin && v.t2 && !(sh && sh.accept)) return; clearTimeout(v.t2);
         // 途中経過でも、答えが0.6秒変わらなければ確定する（「あり」→「ありません」の早合点を防ぐ間）
         if (sh && sh.accept && sh.accept(alts, true)) v.t2 = setTimeout(() => { if (vs === v) done(); }, fin ? 0 : 600);
+        else if (!(sh && sh.accept)) v.t2 = setTimeout(v.halt, fin ? 700 : 2000); // 文章：2秒言葉が増えなければ話し終わりとみなす
       };
       r.onerror = e => { v.err = e.error; };
-      r.onend = () => {
-        if (vs !== v) return; clearTimeout(v.t1);
+      const end = () => {
+        if (vs !== v) return; clearTimeout(v.t1); clearTimeout(v.t2); clearTimeout(v.t3); v.t2 = v.t3 = null;
         if (alts.length) return done();
+        if (v.hung && !v.stop) return voiceFail('音声入力が反応しないため、止めました。もう一度押すか、キーボードのマイクで話してください。');
         if (v.err === 'not-allowed' || v.err === 'service-not-allowed') return voiceFail('音声入力が許可されていません。ブラウザの設定でマイクを許可してください。ホーム画面から開いているときは、ブラウザで開くと使えることがあります。');
         if (v.err === 'audio-capture') return voiceFail('マイクが見つかりません。');
         if (v.err === 'network' && ++v.net > 1) return voiceFail('音声認識に接続できません。電波の良い所で試すか、画面で選んでください。');
         if (v.stop || ++v.tries >= 3) return voiceFail(v.stop ? '' : '聞き取れませんでした。スマホを口元に近づけて、もう一度押してください。');
         micLook('wait', '聞き直します…'); v.t1 = setTimeout(begin, 300);
       };
+      r.onend = end;
       try { r.start(); } catch (e) { voiceFail('音声入力を開始できませんでした。もう一度押してください。'); }
     };
-    v.net = 0; const wait = Date.now() - lastStop < 350 ? 350 : 0; // 直前の聞き取りが終わりきるのを待つ
+    const ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName); if (typing) ae.blur(); // キーボードを閉じてからマイクを使う（同時に使うと固まる機種がある）
+    v.net = 0; const wait = typing || Date.now() - lastStop < 350 ? 400 : 0; // 直前の聞き取りが終わりきるのも待つ
     if (wait) { micLook('wait', '準備中…まだ話さないでください'); v.t1 = setTimeout(begin, wait); } else begin();
   }
   function micTap() {
     if (!vs) { if (sh) sh.vmode = true; return startVoice(); }
     if (sh) sh.vmode = false; const v = vs; v.stop = true;
-    if (v.r && v.ready) { try { v.r.stop(); } catch (e) { stopVoice(); } setTimeout(() => { if (vs === v) stopVoice(); }, 1500); } else stopVoice();
+    if (v.r && v.ready) { micLook('wait', '止めています…'); v.halt(); } else stopVoice();
   }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopVoice(); });
 
   /* ---------- QRカード ---------- */
   // QRの中身は TRIAGE:照合記号-番号:部隊名（負傷者の情報は入れない）
@@ -293,7 +300,7 @@
         if (o.options) return `<div class="opts">${o.options.map((x, i) => `<button class="opt ${String(x.v) === String(o.value) ? 'sel' : ''}" data-a="optPick" data-i="${i}">${esc(x.label)}</button>`).join('')}</div>${micBtn()}${o.value ? '<button class="link" data-a="optClear">選択を消す</button>' : ''}`;
         const dt = o.type === 'datetime';
         if (o.pad) return `<div class="agein"><input id="inp" type="text" inputmode="none" value="${esc(o.value)}" placeholder="${esc(o.ph)}" aria-label="${esc(o.title)}" autocomplete="off"><span>歳</span></div><div class="pad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '消す', '0'].map(k => `<button data-a="key" data-v="${k}">${k}</button>`).join('')}<button class="go" data-a="saveInp">決定</button></div>${micBtn()}<p class="lab">正確に分からないとき</p><div class="chips">${o.quick.map(q => `<button class="chip" data-a="quick" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>`;
-        return `${o.quick ? `<div class="chips">${o.quick.map(q => `<button class="chip" data-a="quick" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : ''}<input id="inp" type="${dt ? 'datetime-local' : 'text'}" ${o.mode ? `inputmode="${o.mode}"` : ''} value="${esc(o.value)}" placeholder="${esc(o.ph)}" aria-label="${esc(o.title)}" autocomplete="off" ${o.quick ? '' : 'autofocus'}>${dt ? '' : micBtn()}`;
+        return `${o.quick ? `<div class="chips">${o.quick.map(q => `<button class="chip" data-a="quick" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : ''}<input id="inp" type="${dt ? 'datetime-local' : 'text'}" ${o.mode ? `inputmode="${o.mode}"` : ''} value="${esc(o.value)}" placeholder="${esc(o.ph)}" aria-label="${esc(o.title)}" autocomplete="off" ${o.quick || (SR && !dt && !matchMedia('(hover:hover) and (pointer:fine)').matches) ? '' : 'autofocus'}>${dt ? '' : micBtn()}`;
       },
       key(k) { const i = $('#inp'), v = /^\d*$/.test(i.value) && !this.fresh ? i.value : ''; this.fresh = false; i.value = k === '消す' ? '' : (v + k).replace(/^0+(?=\d)/, '').slice(0, 3); },
       fresh: !!o.pad, // 最初の1打で前の値を置き換える
