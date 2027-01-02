@@ -80,3 +80,24 @@ test('音声の言い換え', () => {
   assert.equal(T.firstOf(['参上', '三十'], T.parseNumber), 30);
   assert.deepEqual(T.parseVitals('血圧は上が90、下が50 呼吸数は30回'), { sbp: 90, dbp: 50, rr: 30 });
 });
+test('救急隊の乗車基準', () => {
+  const R = T.ambRule(null), c = (r, y, g, x = R) => T.ambCheck({ '1': r, '2': y, '3': g }, x) === null;
+  assert.deepEqual([c(1, 0, 0), c(0, 1, 0), c(0, 1, 3), c(0, 0, 4)], [true, true, true, true]);
+  assert.deepEqual([c(2, 0, 0), c(1, 1, 0), c(1, 0, 1), c(0, 2, 0), c(0, 1, 4), c(0, 0, 5)], [false, false, false, false, false, false]);
+  assert.equal(c(1, 0, 2, T.ambRule({ r: 1, y: 2, g: 3, mix: true })), true); assert.equal(c(0, 2, 1, T.ambRule({ y: 2 })), true);
+});
+test('搬送の目標時間', () => {
+  const M = 60000, P = (cat, tr, o) => Object.assign({ rounds: { a: { cat: '2', at: 1000 * M, seq: 1 }, b: { cat, at: 1020 * M, seq: 2 } }, tr }, o), s = (p, m, r) => { const x = T.goalState(p, r, (1000 + m) * M); return x && [x.done, x.min, x.over, x.soon].join(); };
+  const H = { end: 'hosp', cats: '12' };
+  assert.deepEqual([19, 20, 29, 30].map(m => s(P('1'), m)), ['false,19,false,false', 'false,20,false,true', 'false,29,false,true', 'false,30,true,false']); // 再トリアージでは戻らない
+  assert.deepEqual(['2', '3', '0'].map(c => s(P(c), 90)), [null, null, null]); assert.equal(s(P('2'), 90, H), 'false,90,true,false'); // 始めは赤だけ
+  assert.equal(s(P('1', { hospitalId: 'h', hospAt: 1012 * M }), 90), 'false,90,true,false'); // 病院が決まっただけでは止まらない
+  assert.equal(s(P('1', { status: 'moving', departAt: 1041 * M }), 90), 'true,41,true,false');
+  assert.equal(s(P('1', { hospitalId: 'h', hospAt: 1012 * M }), 90, H), 'true,12,false,false');
+  assert.equal(T.goalRule({ min: 0 }).min, 30);
+});
+test('連絡先の検索とCSV', () => {
+  assert.equal(T.hit('よこはま', ['横浜病院', 'ヨコハマビョウイン']), true); assert.equal(T.hit('０４５ 救急', ['045-000-1111', '救急外来']), true); assert.equal(T.hit('千葉', ['横浜']), false); assert.equal(T.hit('', ['x']), true);
+  assert.deepEqual(T.parseCsv('\ufeff種類,名前\r\n"A,B","い""ろ"\r\n\r\n'), [['種類', '名前'], ['A,B', 'い"ろ']]);
+  assert.deepEqual(['450001111', '9000001111', '119', '045-000-1111'].map(T.fixTel), ['0450001111', '09000001111', '119', '045-000-1111']);
+});
