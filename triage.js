@@ -290,7 +290,7 @@
   function ambCheck(n, rule) { // n = {'0':人数,...}。乗せられるなら null、だめなら理由
     const c = k => (n && n[k]) || 0, total = c('0') + c('1') + c('2') + c('3');
     if (c('1') > rule.r) return `赤は${rule.r}名までです`;
-    if (c('1') && !rule.mix && total > c('1')) return '赤はほかの負傷者と一緒に乗せられません';
+    if (c('1') && !rule.mix && total > c('1')) return '赤はほかの傷病者と一緒に乗せられません';
     if (c('2') > rule.y) return `黄は${rule.y}名までです`;
     if (total > rule.g) return `合わせて${rule.g}名までです`;
     return null;
